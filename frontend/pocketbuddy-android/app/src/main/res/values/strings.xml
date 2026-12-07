@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PocketBuddy</string>
+    <string name="bank_listener_service_name">PocketBuddy — Tự động bắt biến động số dư</string>
+</resources>
