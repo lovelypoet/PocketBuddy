@@ -1,0 +1,84 @@
+package com.pocketbuddy.android.components
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.AttachMoney
+import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LocalCafe
+import androidx.compose.material.icons.rounded.MedicalServices
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Redeem
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Work
+import androidx.compose.ui.graphics.vector.ImageVector
+
+object IconRegistry {
+    val selectableCategoryIcons: List<Pair<String, String>> = listOf(
+        "restaurant" to "Ăn uống",
+        "local_cafe" to "Đồ uống",
+        "directions_car" to "Di chuyển",
+        "shopping_bag" to "Mua sắm",
+        "home" to "Nhà cửa",
+        "movie" to "Giải trí",
+        "medical_services" to "Sức khỏe",
+        "school" to "Học tập",
+        "card_giftcard" to "Quà tặng",
+        "work" to "Công việc",
+        "emoji_events" to "Thưởng",
+        "trending_up" to "Đầu tư",
+        "redeem" to "Hoàn tiền",
+        "attach_money" to "Thu nhập",
+        "more_horiz" to "Khác"
+    )
+
+    val selectableColors: List<Long> = listOf(
+        0xFF263D35,
+        0xFFE67E22,
+        0xFF8D5524,
+        0xFF2980B9,
+        0xFF8E44AD,
+        0xFF16A085,
+        0xFFE84393,
+        0xFFD63031,
+        0xFF1E8449,
+        0xFFD4AC0D,
+        0xFF006B3F,
+        0xFFA50064
+    )
+
+    fun resolve(key: String?): ImageVector = when (key) {
+        "restaurant" -> Icons.Rounded.Restaurant
+        "local_cafe" -> Icons.Rounded.LocalCafe
+        "directions_car" -> Icons.Rounded.DirectionsCar
+        "shopping_bag" -> Icons.Rounded.ShoppingBag
+        "home" -> Icons.Rounded.Home
+        "movie" -> Icons.Rounded.Movie
+        "medical_services" -> Icons.Rounded.MedicalServices
+        "school" -> Icons.Rounded.School
+        "card_giftcard" -> Icons.Rounded.CardGiftcard
+        "work" -> Icons.Rounded.Work
+        "emoji_events" -> Icons.Rounded.EmojiEvents
+        "trending_up" -> Icons.AutoMirrored.Rounded.TrendingUp
+        "redeem" -> Icons.Rounded.Redeem
+        "attach_money" -> Icons.Rounded.AttachMoney
+        "payments" -> Icons.Rounded.Payments
+        "account_balance" -> Icons.Rounded.AccountBalance
+        "account_balance_wallet" -> Icons.Rounded.AccountBalanceWallet
+        "credit_card" -> Icons.Rounded.CreditCard
+        "swap_horiz" -> Icons.Rounded.SwapHoriz
+        "more_horiz" -> Icons.Rounded.MoreHoriz
+        else -> Icons.Rounded.Category
+    }
+}

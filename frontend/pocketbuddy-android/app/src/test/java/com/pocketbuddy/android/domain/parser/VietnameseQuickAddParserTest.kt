@@ -1,0 +1,169 @@
+package com.pocketbuddy.android.domain.parser
+
+import com.pocketbuddy.android.domain.FormatUtils
+import com.pocketbuddy.android.domain.model.AccountEntity
+import com.pocketbuddy.android.domain.model.AccountType
+import com.pocketbuddy.android.domain.model.CategoryEntity
+import com.pocketbuddy.android.domain.model.KeywordRuleEntity
+import com.pocketbuddy.android.domain.model.TransactionType
+import com.pocketbuddy.android.repository.local.SeedData
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+class VietnameseQuickAddParserTest {
+
+    private val accounts: List<AccountEntity> = SeedData.defaultAccounts.mapIndexed { idx, acc ->
+        acc.copy(id = (idx + 1).toLong())
+    }
+
+    private val categories: List<CategoryEntity> = SeedData.defaultCategories.mapIndexed { idx, cat ->
+        cat.copy(id = (idx + 1).toLong())
+    }
+
+    private val fixedNow = LocalDateTime.of(2026, 12, 7, 14, 0)
+    private val zone = ZoneId.of("Asia/Ho_Chi_Minh")
+
+    @Test
+    fun `parses basic Vietnamese food expense with k suffix`() {
+        val result = VietnameseQuickAddParser.parse(
+            input = "ăn phở bò 55k",
+            categories = categories,
+            accounts = accounts,
+            now = fixedNow,
+            zoneId = zone
+        )
+
+        assertEquals(TransactionType.EXPENSE, result.type)
+        assertEquals(55_000L, result.amount)
+        assertEquals("Ăn uống", result.suggestedCategory?.name)
+        assertTrue(result.isReadyToSave)
+    }
+
+    @Test
+    fun `parses yesterday relative date and transport keyword`() {
+        val result = VietnameseQuickAddParser.parse(
+            input = "đổ xăng 80k hôm qua",
+            categories = categories,
+            accounts = accounts,
+            now = fixedNow,
+            zoneId = zone
+        )
+
+        assertEquals(TransactionType.EXPENSE, result.type)
+        assertEquals(80_000L, result.amount)
+        assertEquals("Di chuyển", result.suggestedCategory?.name)
+        assertEquals("Hôm qua", result.dateLabel)
+        assertEquals(LocalDate.of(2026, 12, 6), FormatUtils.toLocalDate(result.transactionTimeMillis, zone))
+    }
+
+    @Test
+    fun `parses shorthand million and ignores month number in income`() {
+        val result = VietnameseQuickAddParser.parse(
+            input = "nhận lương tháng 12 18tr5 vcb",
+            categories = categories,
+            accounts = accounts,
+            now = fixedNow,
+            zoneId = zone
+        )
+
+        assertEquals(TransactionType.INCOME, result.type)
+        assertEquals(18_500_000L, result.amount)
+        assertEquals("Lương", result.suggestedCategory?.name)
+        assertEquals("Vietcombank", result.suggestedAccount?.name)
+    }
+
+    @Test
+    fun `parses slang units cu ruoi and canh`() {
+        val cuRuoi = VietnameseQuickAddParser.parse(
+            input = "tiền nhà 2 củ rưỡi",
+            categories = categories,
+            accounts = accounts,
+            now = fixedNow,
+            zoneId = zone
+        )
+        assertEquals(2_500_000L, cuRuoi.amount)
+        assertEquals("Nhà ở & Hóa đơn", cuRuoi.suggestedCategory?.name)
+
+        val canh = VietnameseQuickAddParser.parse(
+            input = "mua áo 350 cành momo",
+            categories = categories,
+            accounts = accounts,
+            now = fixedNow,
+            zoneId = zone
+        )
+        assertEquals(350_000L, canh.amount)
+        assertEquals("Mua sắm", canh.suggestedCategory?.name)
+        assertEquals("MoMo", canh.suggestedAccount?.name)
+    }
+
+    @Test
+    fun `sums multiple amounts in one quick add line`() {
+        val result = VietnameseQuickAddParser.parse(
+            input = "highlands 65k + bánh 35k",
+            categories = categories,
+            accounts = accounts,
+            now = fixedNow,
+            zoneId = zone
+        )
+
+        assertEquals(100_000L, result.amount)
+        assertEquals("Cà phê & Đồ uống", result.suggestedCategory?.name)
+    }
+
+    @Test
+    fun `parses transfer between two accounts`() {
+        val result = VietnameseQuickAddParser.parse(
+            input = "chuyển sang momo 2tr từ vcb",
+            categories = categories,
+            accounts = accounts,
+            now = fixedNow,
+            zoneId = zone
+        )
+
+        assertEquals(TransactionType.TRANSFER, result.type)
+        assertEquals(2_000_000L, result.amount)
+        assertNotNull(result.suggestedAccount)
+        assertNotNull(result.suggestedToAccount)
+        assertTrue(result.suggestedAccount?.id != result.suggestedToAccount?.id)
+    }
+
+    @Test
+    fun `parses shorthand k5 and formatted dots`() {
+        val k5 = VietnameseQuickAddParser.parse("bún chả 45k5", categories, accounts, now = fixedNow, zoneId = zone)
+        assertEquals(45_500L, k5.amount)
+
+        val dotted = VietnameseQuickAddParser.parse("siêu thị 1.250.000", categories, accounts, now = fixedNow, zoneId = zone)
+        assertEquals(1_250_000L, dotted.amount)
+        assertEquals("Mua sắm", dotted.suggestedCategory?.name)
+    }
+
+    @Test
+    fun `prioritizes user learned keyword rules over built in defaults`() {
+        val entertainmentCat = categories.first { it.name == "Giải trí" }
+        val learned = listOf(
+            KeywordRuleEntity(
+                id = 1,
+                keyword = "highlands",
+                categoryId = entertainmentCat.id,
+                type = TransactionType.EXPENSE,
+                usageCount = 3
+            )
+        )
+
+        val result = VietnameseQuickAddParser.parse(
+            input = "highlands 55k",
+            categories = categories,
+            accounts = accounts,
+            learnedRules = learned,
+            now = fixedNow,
+            zoneId = zone
+        )
+
+        assertEquals("Giải trí", result.suggestedCategory?.name)
+    }
+}

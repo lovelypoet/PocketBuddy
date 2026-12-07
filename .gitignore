@@ -16,6 +16,20 @@ dist/
 coverage/
 *.tsbuildinfo
 
+# Android
+local.properties
+.gradle/
+**/build/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.jks
+*.keystore
+captures/
+.cxx/
+.externalNativeBuild/
+
 # Tooling and IDE
 .vs/
 .idea/
