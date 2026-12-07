@@ -5,6 +5,8 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.pocketbuddy.android.domain.model.AccountEntity
 import com.pocketbuddy.android.domain.model.BudgetEntity
 import com.pocketbuddy.android.domain.model.CategoryEntity
@@ -25,7 +27,7 @@ import com.pocketbuddy.android.domain.model.TransactionItemEntity
         NotificationDebugLogEntity::class,
         KeywordRuleEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -40,6 +42,15 @@ abstract class PocketBuddyDatabase : RoomDatabase() {
     abstract fun keywordRuleDao(): KeywordRuleDao
 
     companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE accounts ADD COLUMN currencyCode TEXT NOT NULL DEFAULT 'VND'")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN currencyCode TEXT NOT NULL DEFAULT 'VND'")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN toAmount INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE pending_notifications ADD COLUMN currencyCode TEXT NOT NULL DEFAULT 'VND'")
+            }
+        }
+
         @Volatile
         private var instance: PocketBuddyDatabase? = null
 
@@ -49,7 +60,10 @@ abstract class PocketBuddyDatabase : RoomDatabase() {
                     context.applicationContext,
                     PocketBuddyDatabase::class.java,
                     "pocketbuddy.db"
-                ).build().also { instance = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { instance = it }
             }
         }
     }

@@ -1,27 +1,33 @@
 package com.pocketbuddy.android.app
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -37,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -47,12 +54,15 @@ import com.pocketbuddy.android.domain.model.TransactionDetail
 import com.pocketbuddy.android.domain.parser.QuickAddParseResult
 import com.pocketbuddy.android.features.accounts.AccountsScreen
 import com.pocketbuddy.android.features.budgets.BudgetsScreen
-import com.pocketbuddy.android.features.dashboard.DashboardScreen
+import com.pocketbuddy.android.features.home.HomeScreen
 import com.pocketbuddy.android.features.inbox.BankInboxScreen
+import com.pocketbuddy.android.features.onboarding.OnboardingScreen
+import com.pocketbuddy.android.features.overall.OverallScreen
 import com.pocketbuddy.android.features.settings.SettingsScreen
 import com.pocketbuddy.android.features.transactions.TransactionEditorSheet
 import com.pocketbuddy.android.features.transactions.TransactionsScreen
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 private enum class TopTab(
     val route: String,
@@ -60,13 +70,14 @@ private enum class TopTab(
     val title: String,
     val icon: ImageVector
 ) {
-    DASHBOARD("dashboard", "Tổng quan", "PocketBuddy", Icons.Rounded.Home),
+    HOME("home", "Hôm nay", "PocketBuddy", Icons.Rounded.Home),
+    OVERALL("overall", "Tổng quan", "Tổng quan chi tiêu", Icons.Rounded.CalendarMonth),
     TRANSACTIONS("transactions", "Giao dịch", "Lịch sử giao dịch", Icons.AutoMirrored.Rounded.ReceiptLong),
     BUDGETS("budgets", "Ngân sách", "Ngân sách tháng", Icons.Rounded.PieChart),
-    ACCOUNTS("accounts", "Ví", "Ví & Tài khoản", Icons.Rounded.AccountBalanceWallet),
-    INBOX("inbox", "Hộp thư", "Thông báo ngân hàng", Icons.Rounded.Inbox)
+    ACCOUNTS("accounts", "Ví", "Ví & Tài khoản", Icons.Rounded.AccountBalanceWallet)
 }
 
+private const val ROUTE_INBOX = "inbox"
 private const val ROUTE_SETTINGS = "settings"
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,13 +87,23 @@ fun PocketBuddyAppUi(
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route ?: TopTab.DASHBOARD.route
+    val currentRoute = backStackEntry?.destination?.route ?: TopTab.HOME.route
 
+    val onboardingCompleted by viewModel.onboardingCompleted.collectAsStateWithLifecycle()
+    val baseCurrency by viewModel.baseCurrency.collectAsStateWithLifecycle()
+    val exchangeRatesToVnd by viewModel.exchangeRatesToVnd.collectAsStateWithLifecycle()
     val selectedMonth by viewModel.selectedMonth.collectAsStateWithLifecycle()
+    val overallPeriodMode by viewModel.overallPeriodMode.collectAsStateWithLifecycle()
+    val selectedWeekStart by viewModel.selectedWeekStart.collectAsStateWithLifecycle()
+    val selectedCalendarDate by viewModel.selectedCalendarDate.collectAsStateWithLifecycle()
+    val selectedDayTransactions by viewModel.selectedDayTransactions.collectAsStateWithLifecycle()
+    val todayTransactions by viewModel.todayTransactions.collectAsStateWithLifecycle()
+    val todayDailyTarget by viewModel.todayDailyTarget.collectAsStateWithLifecycle()
+    val overallSummary by viewModel.overallSummary.collectAsStateWithLifecycle()
+    val txCategoryFilterId by viewModel.txCategoryFilterId.collectAsStateWithLifecycle()
     val accountsWithBalances by viewModel.accountsWithBalances.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val transactions by viewModel.transactions.collectAsStateWithLifecycle()
-    val monthlySummary by viewModel.monthlySummary.collectAsStateWithLifecycle()
     val budgets by viewModel.budgets.collectAsStateWithLifecycle()
     val pendingNotifications by viewModel.pendingNotifications.collectAsStateWithLifecycle()
     val pendingCount by viewModel.pendingCount.collectAsStateWithLifecycle()
@@ -100,13 +121,36 @@ fun PocketBuddyAppUi(
         }
     }
 
+    // Show 3-step Onboarding Wizard on first launch (or when re-opened from Settings)
+    when (onboardingCompleted) {
+        null -> {
+            Box(modifier = Modifier.fillMaxSize())
+            return
+        }
+        false -> {
+            OnboardingScreen(
+                initialBaseCurrency = baseCurrency,
+                onFinish = viewModel::completeOnboarding,
+                onSkip = viewModel::skipOnboarding
+            )
+            return
+        }
+        true -> Unit
+    }
+
     var showTransactionSheet by remember { mutableStateOf(false) }
     var editingTransaction by remember { mutableStateOf<TransactionDetail?>(null) }
     var prefillQuickAdd by remember { mutableStateOf<QuickAddParseResult?>(null) }
+    var prefillDate by remember { mutableStateOf<LocalDate?>(null) }
 
-    val isSettingsRoute = currentRoute == ROUTE_SETTINGS
-    val currentTab = TopTab.entries.firstOrNull { it.route == currentRoute } ?: TopTab.DASHBOARD
-    val showFab = currentRoute == TopTab.DASHBOARD.route || currentRoute == TopTab.TRANSACTIONS.route
+    val isSubScreen = currentRoute == ROUTE_SETTINGS || currentRoute == ROUTE_INBOX
+    val currentTab = TopTab.entries.firstOrNull { it.route == currentRoute } ?: TopTab.HOME
+    val topBarTitle = when (currentRoute) {
+        ROUTE_SETTINGS -> "Cài đặt"
+        ROUTE_INBOX -> "Thông báo ngân hàng"
+        else -> currentTab.title
+    }
+    val showFab = currentRoute == TopTab.HOME.route || currentRoute == TopTab.TRANSACTIONS.route
 
     fun navigateToTab(route: String) {
         navController.navigate(route) {
@@ -123,12 +167,12 @@ fun PocketBuddyAppUi(
             TopAppBar(
                 title = {
                     Text(
-                        text = if (isSettingsRoute) "Cài đặt" else currentTab.title,
+                        text = topBarTitle,
                         fontWeight = FontWeight.Bold
                     )
                 },
                 navigationIcon = {
-                    if (isSettingsRoute) {
+                    if (isSubScreen) {
                         IconButton(onClick = { navController.popBackStack() }) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -138,7 +182,26 @@ fun PocketBuddyAppUi(
                     }
                 },
                 actions = {
-                    if (!isSettingsRoute) {
+                    if (!isSubScreen) {
+                        IconButton(onClick = { navController.navigate(ROUTE_INBOX) }) {
+                            if (pendingCount > 0) {
+                                BadgedBox(
+                                    badge = {
+                                        Badge { Text(if (pendingCount > 9) "9+" else pendingCount.toString()) }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.NotificationsActive,
+                                        contentDescription = "Hộp thư biến động ngân hàng"
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Notifications,
+                                    contentDescription = "Hộp thư biến động ngân hàng"
+                                )
+                            }
+                        }
                         IconButton(onClick = { navController.navigate(ROUTE_SETTINGS) }) {
                             Icon(
                                 imageVector = Icons.Rounded.Settings,
@@ -153,27 +216,23 @@ fun PocketBuddyAppUi(
             )
         },
         bottomBar = {
-            if (!isSettingsRoute) {
-                NavigationBar {
-                    TopTab.entries.forEach { tab ->
-                        NavigationBarItem(
-                            selected = currentRoute == tab.route,
-                            onClick = { navigateToTab(tab.route) },
-                            icon = {
-                                if (tab == TopTab.INBOX && pendingCount > 0) {
-                                    BadgedBox(
-                                        badge = {
-                                            Badge { Text(if (pendingCount > 9) "9+" else pendingCount.toString()) }
-                                        }
-                                    ) {
-                                        Icon(tab.icon, contentDescription = tab.label)
-                                    }
-                                } else {
+            if (!isSubScreen) {
+                Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp
+                    ) {
+                        TopTab.entries.forEach { tab ->
+                            NavigationBarItem(
+                                selected = currentRoute == tab.route,
+                                onClick = { navigateToTab(tab.route) },
+                                icon = {
                                     Icon(tab.icon, contentDescription = tab.label)
-                                }
-                            },
-                            label = { Text(tab.label, maxLines = 1) }
-                        )
+                                },
+                                label = { Text(tab.label, maxLines = 1) }
+                            )
+                        }
                     }
                 }
             }
@@ -184,6 +243,7 @@ fun PocketBuddyAppUi(
                     onClick = {
                         editingTransaction = null
                         prefillQuickAdd = null
+                        prefillDate = null
                         showTransactionSheet = true
                     },
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -193,7 +253,18 @@ fun PocketBuddyAppUi(
                 }
             }
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    shape = RoundedCornerShape(14.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    actionColor = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+            }
+        }
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -202,29 +273,67 @@ fun PocketBuddyAppUi(
         ) {
             NavHost(
                 navController = navController,
-                startDestination = TopTab.DASHBOARD.route
+                startDestination = TopTab.HOME.route
             ) {
-                composable(TopTab.DASHBOARD.route) {
-                    DashboardScreen(
-                        selectedMonth = selectedMonth,
+                composable(TopTab.HOME.route) {
+                    HomeScreen(
+                        dailyTarget = todayDailyTarget,
+                        baseCurrency = baseCurrency,
+                        exchangeRatesToVnd = exchangeRatesToVnd,
                         accountsWithBalances = accountsWithBalances,
-                        monthlySummary = monthlySummary,
-                        recentTransactions = transactions,
+                        todayTransactions = todayTransactions,
                         pendingCount = pendingCount,
-                        onPreviousMonth = viewModel::previousMonth,
-                        onNextMonth = viewModel::nextMonth,
                         onParseQuickAdd = viewModel::parseQuickAdd,
                         onSaveQuickAdd = viewModel::saveQuickAdd,
                         onEditQuickAdd = { parsed ->
                             editingTransaction = null
                             prefillQuickAdd = parsed
+                            prefillDate = null
                             showTransactionSheet = true
                         },
-                        onOpenInbox = { navigateToTab(TopTab.INBOX.route) },
-                        onOpenAllTransactions = { navigateToTab(TopTab.TRANSACTIONS.route) },
+                        onOpenBudgets = { navigateToTab(TopTab.BUDGETS.route) },
+                        onOpenInbox = { navController.navigate(ROUTE_INBOX) },
+                        onOpenAllTransactions = {
+                            viewModel.setTransactionCategoryFilter(null)
+                            navigateToTab(TopTab.TRANSACTIONS.route)
+                        },
                         onSelectTransaction = { detail ->
                             editingTransaction = detail
                             prefillQuickAdd = null
+                            prefillDate = null
+                            showTransactionSheet = true
+                        }
+                    )
+                }
+
+                composable(TopTab.OVERALL.route) {
+                    OverallScreen(
+                        periodMode = overallPeriodMode,
+                        baseCurrency = baseCurrency,
+                        exchangeRatesToVnd = exchangeRatesToVnd,
+                        selectedMonth = selectedMonth,
+                        selectedWeekStart = selectedWeekStart,
+                        selectedCalendarDate = selectedCalendarDate,
+                        selectedDayTransactions = selectedDayTransactions,
+                        overallSummary = overallSummary,
+                        onPeriodModeChange = viewModel::setOverallPeriodMode,
+                        onPreviousPeriod = viewModel::previousOverallPeriod,
+                        onNextPeriod = viewModel::nextOverallPeriod,
+                        onSelectCalendarDate = viewModel::selectCalendarDate,
+                        onAddTransactionForDate = { date ->
+                            editingTransaction = null
+                            prefillQuickAdd = null
+                            prefillDate = date
+                            showTransactionSheet = true
+                        },
+                        onOpenCategoryTransactions = { catId ->
+                            viewModel.setTransactionCategoryFilter(catId)
+                            navigateToTab(TopTab.TRANSACTIONS.route)
+                        },
+                        onSelectTransaction = { detail ->
+                            editingTransaction = detail
+                            prefillQuickAdd = null
+                            prefillDate = null
                             showTransactionSheet = true
                         }
                     )
@@ -234,9 +343,15 @@ fun PocketBuddyAppUi(
                     TransactionsScreen(
                         transactions = transactions,
                         accounts = accountsWithBalances.map { it.account },
+                        categories = categories,
+                        baseCurrency = baseCurrency,
+                        exchangeRatesToVnd = exchangeRatesToVnd,
+                        selectedCategoryFilterId = txCategoryFilterId,
+                        onClearCategoryFilter = { viewModel.setTransactionCategoryFilter(null) },
                         onSelectTransaction = { detail ->
                             editingTransaction = detail
                             prefillQuickAdd = null
+                            prefillDate = null
                             showTransactionSheet = true
                         }
                     )
@@ -245,6 +360,7 @@ fun PocketBuddyAppUi(
                 composable(TopTab.BUDGETS.route) {
                     BudgetsScreen(
                         selectedMonth = selectedMonth,
+                        baseCurrency = baseCurrency,
                         budgets = budgets,
                         categories = categories,
                         onPreviousMonth = viewModel::previousMonth,
@@ -257,12 +373,14 @@ fun PocketBuddyAppUi(
                 composable(TopTab.ACCOUNTS.route) {
                     AccountsScreen(
                         accountsWithBalances = accountsWithBalances,
+                        baseCurrency = baseCurrency,
+                        exchangeRatesToVnd = exchangeRatesToVnd,
                         onSaveAccount = viewModel::saveAccount,
                         onArchiveAccount = viewModel::archiveAccount
                     )
                 }
 
-                composable(TopTab.INBOX.route) {
+                composable(ROUTE_INBOX) {
                     BankInboxScreen(
                         pendingNotifications = pendingNotifications,
                         debugLogs = debugLogs,
@@ -281,16 +399,24 @@ fun PocketBuddyAppUi(
                 composable(ROUTE_SETTINGS) {
                     SettingsScreen(
                         themeMode = themeMode,
+                        baseCurrency = baseCurrency,
+                        exchangeRatesToVnd = exchangeRatesToVnd,
                         bankListenerEnabled = bankListenerEnabled,
                         debugLogEnabled = debugLogEnabled,
                         categories = categories,
                         onThemeModeChange = viewModel::setThemeMode,
+                        onBaseCurrencyChange = viewModel::setBaseCurrency,
+                        onExchangeRateChange = viewModel::setExchangeRateToVnd,
                         onBankListenerEnabledChange = viewModel::setBankListenerEnabled,
                         onDebugLogEnabledChange = viewModel::setDebugLogEnabled,
                         onAddCategory = viewModel::saveCategory,
                         onDeleteCategory = viewModel::deleteCategory,
                         onExportJson = viewModel::exportBackupJson,
                         onImportJson = viewModel::importBackupJson,
+                        onReopenOnboarding = {
+                            navController.popBackStack()
+                            viewModel.reopenOnboarding()
+                        },
                         onShowMessage = { msg ->
                             coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                         }
@@ -304,20 +430,25 @@ fun PocketBuddyAppUi(
         TransactionEditorSheet(
             accounts = accountsWithBalances.map { it.account },
             categories = categories,
+            exchangeRatesToVnd = exchangeRatesToVnd,
             initialDetail = editingTransaction,
             prefillQuickAdd = prefillQuickAdd,
+            prefillDate = prefillDate,
             onDismiss = {
                 showTransactionSheet = false
                 editingTransaction = null
                 prefillQuickAdd = null
+                prefillDate = null
             },
-            onSave = { existingId, type, amount, accountId, toAccountId, categoryId, merchant, note, timeMillis, source, items ->
+            onSave = { existingId, type, amount, currencyCode, accountId, toAccountId, toAmount, categoryId, merchant, note, timeMillis, source, items ->
                 viewModel.saveTransaction(
                     existingId = existingId,
                     type = type,
                     amount = amount,
+                    currencyCode = currencyCode,
                     accountId = accountId,
                     toAccountId = toAccountId,
+                    toAmount = toAmount,
                     categoryId = categoryId,
                     merchantName = merchant,
                     note = note,
@@ -328,11 +459,13 @@ fun PocketBuddyAppUi(
                 showTransactionSheet = false
                 editingTransaction = null
                 prefillQuickAdd = null
+                prefillDate = null
             },
             onDelete = { id ->
                 viewModel.deleteTransaction(id)
                 showTransactionSheet = false
                 editingTransaction = null
+                prefillDate = null
             }
         )
     }

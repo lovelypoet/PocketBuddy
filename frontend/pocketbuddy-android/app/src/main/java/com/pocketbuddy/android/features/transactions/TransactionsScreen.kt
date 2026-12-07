@@ -36,8 +36,11 @@ import androidx.compose.ui.unit.dp
 import com.pocketbuddy.android.app.theme.LocalFinanceColors
 import com.pocketbuddy.android.components.PocketCard
 import com.pocketbuddy.android.components.TransactionRow
+import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
+import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.AccountEntity
+import com.pocketbuddy.android.domain.model.CategoryEntity
 import com.pocketbuddy.android.domain.model.TransactionDetail
 import com.pocketbuddy.android.domain.model.TransactionType
 
@@ -45,14 +48,22 @@ import com.pocketbuddy.android.domain.model.TransactionType
 fun TransactionsScreen(
     transactions: List<TransactionDetail>,
     accounts: List<AccountEntity>,
+    categories: List<CategoryEntity>,
+    baseCurrency: String = "VND",
+    exchangeRatesToVnd: Map<String, Double> = SupportedCurrencies.defaultRatesToVnd,
+    selectedCategoryFilterId: Long?,
+    onClearCategoryFilter: () -> Unit,
     onSelectTransaction: (TransactionDetail) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedTypeFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedAccountFilterId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val activeCategory = remember(categories, selectedCategoryFilterId) {
+        categories.firstOrNull { it.id == selectedCategoryFilterId }
+    }
 
-    val filtered = remember(transactions, searchQuery, selectedTypeFilter, selectedAccountFilterId) {
+    val filtered = remember(transactions, searchQuery, selectedTypeFilter, selectedAccountFilterId, selectedCategoryFilterId) {
         val normQuery = FormatUtils.normalizeVietnamese(searchQuery)
         transactions.filter { detail ->
             val tx = detail.transaction
@@ -60,13 +71,14 @@ fun TransactionsScreen(
             val matchesAccount = selectedAccountFilterId == null ||
                 tx.accountId == selectedAccountFilterId ||
                 tx.toAccountId == selectedAccountFilterId
+            val matchesCategory = selectedCategoryFilterId == null || tx.categoryId == selectedCategoryFilterId
             val matchesQuery = normQuery.isBlank() || listOfNotNull(
                 tx.note,
                 tx.merchantName,
                 detail.category?.name,
                 detail.account?.name
             ).any { FormatUtils.normalizeVietnamese(it).contains(normQuery) }
-            matchesType && matchesAccount && matchesQuery
+            matchesType && matchesAccount && matchesCategory && matchesQuery
         }
     }
 
@@ -103,6 +115,16 @@ fun TransactionsScreen(
             )
 
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (activeCategory != null) {
+                    item(key = "active_cat_filter") {
+                        FilterChip(
+                            selected = true,
+                            onClick = onClearCategoryFilter,
+                            trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = "Bỏ lọc danh mục") },
+                            label = { Text("Danh mục: ${activeCategory.name}") }
+                        )
+                    }
+                }
                 item(key = "type_all") {
                     FilterChip(
                         selected = selectedTypeFilter == null,
@@ -173,10 +195,10 @@ fun TransactionsScreen(
                 ) { (date, dayItems) ->
                     val dayExpense = dayItems
                         .filter { it.transaction.type == TransactionType.EXPENSE }
-                        .sumOf { it.transaction.amount }
+                        .sumOf { CurrencyConverter.convert(it.transaction.amount, it.transaction.currencyCode, baseCurrency, exchangeRatesToVnd) }
                     val dayIncome = dayItems
                         .filter { it.transaction.type == TransactionType.INCOME }
-                        .sumOf { it.transaction.amount }
+                        .sumOf { CurrencyConverter.convert(it.transaction.amount, it.transaction.currencyCode, baseCurrency, exchangeRatesToVnd) }
 
                     PocketCard(modifier = Modifier.fillMaxWidth()) {
                         Row(
@@ -193,7 +215,7 @@ fun TransactionsScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (dayIncome > 0L) {
                                     Text(
-                                        text = "+${FormatUtils.formatCompactVnd(dayIncome)}",
+                                        text = "+${CurrencyConverter.formatCompactMoney(dayIncome, baseCurrency)}",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = financeColors.income
@@ -201,7 +223,7 @@ fun TransactionsScreen(
                                 }
                                 if (dayExpense > 0L) {
                                     Text(
-                                        text = "-${FormatUtils.formatCompactVnd(dayExpense)}",
+                                        text = "-${CurrencyConverter.formatCompactMoney(dayExpense, baseCurrency)}",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = financeColors.expense

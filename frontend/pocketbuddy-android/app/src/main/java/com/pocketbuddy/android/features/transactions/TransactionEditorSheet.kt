@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -22,6 +21,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,7 +53,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.pocketbuddy.android.components.IconRegistry
+import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
+import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.AccountEntity
 import com.pocketbuddy.android.domain.model.CategoryEntity
 import com.pocketbuddy.android.domain.model.TransactionDetail
@@ -76,15 +78,19 @@ private data class DraftReceiptItem(
 fun TransactionEditorSheet(
     accounts: List<AccountEntity>,
     categories: List<CategoryEntity>,
+    exchangeRatesToVnd: Map<String, Double>,
     initialDetail: TransactionDetail? = null,
     prefillQuickAdd: QuickAddParseResult? = null,
+    prefillDate: LocalDate? = null,
     onDismiss: () -> Unit,
     onSave: (
         existingId: Long,
         type: TransactionType,
         amount: Long,
+        currencyCode: String,
         accountId: Long,
         toAccountId: Long?,
+        toAmount: Long?,
         categoryId: Long?,
         merchantName: String?,
         note: String?,
@@ -99,11 +105,6 @@ fun TransactionEditorSheet(
 
     var type by remember {
         mutableStateOf(initialTx?.type ?: prefillQuickAdd?.type ?: TransactionType.EXPENSE)
-    }
-    var amountText by remember {
-        mutableStateOf(
-            (initialTx?.amount ?: prefillQuickAdd?.amount)?.takeIf { it > 0L }?.toString().orEmpty()
-        )
     }
     var selectedAccountId by remember {
         mutableLongStateOf(
@@ -121,6 +122,36 @@ fun TransactionEditorSheet(
                 ?: 0L
         )
     }
+
+    val selectedAccount = accounts.firstOrNull { it.id == selectedAccountId }
+    val selectedToAccount = accounts.firstOrNull { it.id == selectedToAccountId }
+    val activeCurrencyCode = selectedAccount?.currencyCode ?: initialTx?.currencyCode ?: prefillQuickAdd?.currencyCode ?: "VND"
+    val activeCurrencyInfo = SupportedCurrencies.of(activeCurrencyCode)
+
+    val crossCurrencyTarget = if (
+        type == TransactionType.TRANSFER &&
+        selectedAccount != null &&
+        selectedToAccount != null &&
+        !selectedAccount.currencyCode.equals(selectedToAccount.currencyCode, ignoreCase = true)
+    ) selectedToAccount else null
+
+    var amountText by remember {
+        mutableStateOf(
+            when {
+                initialTx != null -> CurrencyConverter.formatMinorToEditableMajor(initialTx.amount, initialTx.currencyCode)
+                prefillQuickAdd?.amount != null -> CurrencyConverter.formatMinorToEditableMajor(prefillQuickAdd.amount, prefillQuickAdd.currencyCode)
+                else -> ""
+            }
+        )
+    }
+    var toAmountText by remember {
+        mutableStateOf(
+            if (initialTx?.toAmount != null && selectedToAccount != null) {
+                CurrencyConverter.formatMinorToEditableMajor(initialTx.toAmount, selectedToAccount.currencyCode)
+            } else ""
+        )
+    }
+
     val typedCategories = remember(categories, type) { categories.filter { it.type == type } }
     var selectedCategoryId by remember {
         mutableLongStateOf(
@@ -136,10 +167,16 @@ fun TransactionEditorSheet(
         mutableLongStateOf(
             initialTx?.transactionTimeMillis
                 ?: prefillQuickAdd?.transactionTimeMillis
+                ?: prefillDate?.let { date ->
+                    val time = if (date == LocalDate.now()) LocalTime.now() else LocalTime.of(12, 0)
+                    FormatUtils.localDateTimeToMillis(LocalDateTime.of(date, time))
+                }
                 ?: System.currentTimeMillis()
         )
     }
     var showReceiptItems by remember { mutableStateOf(initialDetail?.items?.isNotEmpty() == true) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
     val draftItems = remember {
         mutableStateListOf<DraftReceiptItem>().apply {
             initialDetail?.items?.forEach {
@@ -150,18 +187,25 @@ fun TransactionEditorSheet(
     var newItemName by remember { mutableStateOf("") }
     var newItemPrice by remember { mutableStateOf("") }
 
-    // Keep category synced when switching between Expense and Income
     if (type != TransactionType.TRANSFER && typedCategories.none { it.id == selectedCategoryId }) {
         selectedCategoryId = typedCategories.firstOrNull()?.id ?: 0L
     }
 
-    val parsedAmount = amountText.replace(".", "").replace(",", "").toLongOrNull() ?: 0L
-    val canSave = parsedAmount > 0L && selectedAccountId > 0L &&
+    val parsedAmountMinor = CurrencyConverter.parseMajorInputToMinor(amountText, activeCurrencyCode) ?: 0L
+    val autoConvertedToAmountMinor = if (crossCurrencyTarget != null && parsedAmountMinor > 0L) {
+        CurrencyConverter.convert(parsedAmountMinor, activeCurrencyCode, crossCurrencyTarget.currencyCode, exchangeRatesToVnd)
+    } else null
+    val resolvedToAmountMinor = if (crossCurrencyTarget != null) {
+        CurrencyConverter.parseMajorInputToMinor(toAmountText, crossCurrencyTarget.currencyCode) ?: autoConvertedToAmountMinor
+    } else null
+
+    val canSave = parsedAmountMinor > 0L && selectedAccountId > 0L &&
         (type != TransactionType.TRANSFER || (selectedToAccountId > 0L && selectedToAccountId != selectedAccountId))
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier
@@ -183,7 +227,7 @@ fun TransactionEditorSheet(
                     fontWeight = FontWeight.Bold
                 )
                 if (initialTx != null && onDelete != null) {
-                    IconButton(onClick = { onDelete(initialTx.id) }) {
+                    IconButton(onClick = { showDeleteConfirm = true }) {
                         Icon(
                             imageVector = Icons.Rounded.Delete,
                             contentDescription = "Xóa giao dịch",
@@ -211,33 +255,70 @@ fun TransactionEditorSheet(
                 }
             }
 
-            // Amount input + quick increment chips
+            if (type == TransactionType.TRANSFER) {
+                Text(
+                    text = "Dịch chuyển tiền giữa các ví của bạn — không tính vào Tổng Thu/Chi.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // Amount input + currency-appropriate quick chips
             OutlinedTextField(
                 value = amountText,
-                onValueChange = { raw -> amountText = raw.filter { it.isDigit() }.take(12) },
-                label = { Text("Số tiền (VND)") },
-                placeholder = { Text("Ví dụ: 55000") },
-                supportingText = {
-                    if (parsedAmount > 0L) {
-                        Text(FormatUtils.formatVnd(parsedAmount), fontWeight = FontWeight.SemiBold)
+                onValueChange = { raw ->
+                    amountText = if (activeCurrencyInfo.decimalDigits > 0) {
+                        raw.filter { it.isDigit() || it == '.' || it == ',' }.take(14)
+                    } else {
+                        raw.filter { it.isDigit() }.take(12)
                     }
                 },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                label = { Text("Số tiền (${activeCurrencyInfo.code})") },
+                placeholder = { Text(if (activeCurrencyInfo.decimalDigits > 0) "VD: 12.50" else "VD: 55000") },
+                supportingText = {
+                    if (parsedAmountMinor > 0L) {
+                        Text(
+                            CurrencyConverter.formatMoney(parsedAmountMinor, activeCurrencyCode),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (activeCurrencyInfo.decimalDigits > 0) KeyboardType.Decimal else KeyboardType.Number
+                ),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
+
+            val quickIncrements = if (activeCurrencyCode == "VND") {
+                listOf(10_000L to "+10k", 50_000L to "+50k", 100_000L to "+100k", 500_000L to "+500k")
+            } else if (activeCurrencyCode == "JPY") {
+                listOf(500L to "+¥500", 1_000L to "+¥1k", 5_000L to "+¥5k")
+            } else {
+                listOf(
+                    500L to "+5${activeCurrencyInfo.symbol}",
+                    1_000L to "+10${activeCurrencyInfo.symbol}",
+                    5_000L to "+50${activeCurrencyInfo.symbol}",
+                    10_000L to "+100${activeCurrencyInfo.symbol}"
+                )
+            }
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                listOf(10_000L to "+10k", 50_000L to "+50k", 100_000L to "+100k", 500_000L to "+500k").forEach { (delta, label) ->
+                quickIncrements.forEach { (deltaMinor, label) ->
                     AssistChip(
-                        onClick = { amountText = (parsedAmount + delta).toString() },
+                        onClick = {
+                            amountText = CurrencyConverter.formatMinorToEditableMajor(
+                                parsedAmountMinor + deltaMinor,
+                                activeCurrencyCode
+                            )
+                        },
                         label = { Text(label) }
                     )
                 }
-                if (parsedAmount > 0L) {
+                if (parsedAmountMinor > 0L) {
                     AssistChip(
                         onClick = { amountText = "" },
                         label = { Text("Xóa") }
@@ -290,7 +371,7 @@ fun TransactionEditorSheet(
                                     selectedToAccountId = accounts.firstOrNull { it.id != acc.id }?.id ?: 0L
                                 }
                             },
-                            label = { Text(acc.name) }
+                            label = { Text("${acc.name} (${acc.currencyCode})") }
                         )
                     }
                 }
@@ -299,18 +380,52 @@ fun TransactionEditorSheet(
             if (type == TransactionType.TRANSFER) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(text = "Đến ví", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        accounts.filter { it.id != selectedAccountId }.forEach { acc ->
-                            FilterChip(
-                                selected = selectedToAccountId == acc.id,
-                                onClick = { selectedToAccountId = acc.id },
-                                label = { Text(acc.name) }
-                            )
+                    if (accounts.size < 2) {
+                        Text(
+                            text = "Bạn cần ít nhất 2 ví để thực hiện chuyển ví.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            accounts.filter { it.id != selectedAccountId }.forEach { acc ->
+                                FilterChip(
+                                    selected = selectedToAccountId == acc.id,
+                                    onClick = { selectedToAccountId = acc.id },
+                                    label = { Text("${acc.name} (${acc.currencyCode})") }
+                                )
+                            }
                         }
                     }
+                }
+
+                if (crossCurrencyTarget != null) {
+                    val targetCurr = SupportedCurrencies.of(crossCurrencyTarget.currencyCode)
+                    OutlinedTextField(
+                        value = toAmountText,
+                        onValueChange = { raw ->
+                            toAmountText = if (targetCurr.decimalDigits > 0) {
+                                raw.filter { it.isDigit() || it == '.' || it == ',' }.take(14)
+                            } else {
+                                raw.filter { it.isDigit() }.take(12)
+                            }
+                        },
+                        label = { Text("Số tiền thực nhận (${targetCurr.code} - để trống dùng tỷ giá mặc định)") },
+                        placeholder = {
+                            val hint = autoConvertedToAmountMinor?.let {
+                                CurrencyConverter.formatMoney(it, targetCurr.code)
+                            } ?: "0"
+                            Text("≈ $hint")
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = if (targetCurr.decimalDigits > 0) KeyboardType.Decimal else KeyboardType.Number
+                        ),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             } else {
                 // Category selector
@@ -342,21 +457,25 @@ fun TransactionEditorSheet(
                 value = note,
                 onValueChange = { note = it },
                 label = { Text("Ghi chú") },
-                placeholder = { Text("Ví dụ: Ăn trưa phở bò") },
+                placeholder = {
+                    Text(if (type == TransactionType.TRANSFER) "VD: Rút tiền mặt ATM, Đổi EUR sang VND..." else "VD: Ăn trưa, Đi siêu thị...")
+                },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            OutlinedTextField(
-                value = merchantName,
-                onValueChange = { merchantName = it },
-                label = { Text("Cửa hàng / Đối tác (tùy chọn)") },
-                placeholder = { Text("Ví dụ: Highlands Coffee, WinMart") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            // Hide Merchant field in Transfer mode for cleaner UX
+            if (type != TransactionType.TRANSFER) {
+                OutlinedTextField(
+                    value = merchantName,
+                    onValueChange = { merchantName = it },
+                    label = { Text("Cửa hàng / Đối tác (tùy chọn)") },
+                    placeholder = { Text("VD: Highlands Coffee, Carrefour, WinMart") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
-            // Expandable receipt items (aligned with PocketBuddy's TransactionItem model)
             if (type == TransactionType.EXPENSE) {
                 HorizontalDivider()
                 TextButton(
@@ -387,7 +506,7 @@ fun TransactionEditorSheet(
                                     modifier = Modifier.weight(1f)
                                 )
                                 Text(
-                                    text = FormatUtils.formatVnd(item.unitPrice),
+                                    text = CurrencyConverter.formatMoney(item.unitPrice, activeCurrencyCode),
                                     style = MaterialTheme.typography.labelLarge
                                 )
                                 IconButton(onClick = { draftItems.removeAt(idx) }) {
@@ -410,20 +529,24 @@ fun TransactionEditorSheet(
                             )
                             OutlinedTextField(
                                 value = newItemPrice,
-                                onValueChange = { raw -> newItemPrice = raw.filter { it.isDigit() }.take(10) },
-                                label = { Text("Giá") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                onValueChange = { raw ->
+                                    newItemPrice = raw.filter { it.isDigit() || it == '.' || it == ',' }.take(12)
+                                },
+                                label = { Text("Giá (${activeCurrencyInfo.symbol})") },
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = if (activeCurrencyInfo.decimalDigits > 0) KeyboardType.Decimal else KeyboardType.Number
+                                ),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                             IconButton(
                                 onClick = {
-                                    val price = newItemPrice.toLongOrNull() ?: 0L
-                                    if (newItemName.isNotBlank() && price > 0L) {
-                                        draftItems.add(DraftReceiptItem(newItemName.trim(), price))
+                                    val priceMinor = CurrencyConverter.parseMajorInputToMinor(newItemPrice, activeCurrencyCode) ?: 0L
+                                    if (newItemName.isNotBlank() && priceMinor > 0L) {
+                                        draftItems.add(DraftReceiptItem(newItemName.trim(), priceMinor))
                                         val sum = draftItems.sumOf { it.unitPrice }
-                                        if (parsedAmount == 0L || parsedAmount < sum) {
-                                            amountText = sum.toString()
+                                        if (parsedAmountMinor == 0L || parsedAmountMinor < sum) {
+                                            amountText = CurrencyConverter.formatMinorToEditableMajor(sum, activeCurrencyCode)
                                         }
                                         newItemName = ""
                                         newItemPrice = ""
@@ -461,11 +584,13 @@ fun TransactionEditorSheet(
                         onSave(
                             initialTx?.id ?: 0L,
                             type,
-                            parsedAmount,
+                            parsedAmountMinor,
+                            activeCurrencyCode,
                             selectedAccountId,
                             if (type == TransactionType.TRANSFER) selectedToAccountId else null,
+                            if (crossCurrencyTarget != null) resolvedToAmountMinor else null,
                             if (type == TransactionType.TRANSFER) null else selectedCategoryId.takeIf { it > 0L },
-                            merchantName,
+                            if (type == TransactionType.TRANSFER) null else merchantName,
                             note,
                             transactionTimeMillis,
                             initialTx?.source ?: if (prefillQuickAdd != null) TransactionSource.QUICK_TEXT else TransactionSource.MANUAL,
@@ -473,9 +598,7 @@ fun TransactionEditorSheet(
                         )
                     },
                     enabled = canSave,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary
-                    ),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     modifier = Modifier.weight(1.5f).height(48.dp)
                 ) {
                     Text(if (initialTx == null) "Lưu giao dịch" else "Cập nhật")
@@ -484,5 +607,28 @@ fun TransactionEditorSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+
+    if (showDeleteConfirm && initialTx != null && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Xóa giao dịch này?") },
+            text = { Text("Số dư ví và báo cáo sẽ được cập nhật lại ngay lập tức. Hành động này không thể hoàn tác.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete(initialTx.id)
+                    }
+                ) {
+                    Text("Xóa", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Hủy")
+                }
+            }
+        )
     }
 }

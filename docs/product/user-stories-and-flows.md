@@ -37,17 +37,18 @@ flowchart TD
     Onb3 --> MainShell["Màn hình chính (5 Tab)"]
     CheckFirst -->|"Không"| MainShell
 
-    MainShell --> Tab1["Tab 1: Tổng quan (Dashboard)"]
-    MainShell --> Tab2["Tab 2: Giao dịch (Transactions)"]
-    MainShell --> Tab3["Tab 3: Ngân sách (Budgets)"]
-    MainShell --> Tab4["Tab 4: Ví (Accounts)"]
-    MainShell --> Tab5["Tab 5: Hộp thư (Bank Inbox)"]
+    MainShell --> Tab1["Tab 1: Hôm nay (Home - Trạng thái ngày)"]
+    MainShell --> Tab2["Tab 2: Tổng quan (Overall - Tuần/Tháng & Lịch)"]
+    MainShell --> Tab3["Tab 3: Giao dịch (Transactions)"]
+    MainShell --> Tab4["Tab 4: Ngân sách (Budgets)"]
+    MainShell --> Tab5["Tab 5: Ví (Accounts)"]
 
+    MainShell --> TopInbox["Chuông góc trên: Hộp thư ngân hàng (Badge đỏ)"]
     MainShell --> TopSettings["Cài đặt (Settings)"]
-    Tab1 --> QuickAdd["Nhập nhanh câu tự nhiên (Inline)"]
-    Tab1 --> FabAdd["Nút + (Sheet nhập tay + Máy tính)"]
-    Tab2 --> FabAdd
-    Tab5 --> Simulator["Giả lập test & Nhật ký Debug"]
+    Tab1 --> QuickAdd["Nhập nhanh tối giản 1 dòng"]
+    Tab1 --> FabAdd["Nút + (Sheet nhập tay)"]
+    Tab3 --> FabAdd
+    TopInbox --> Simulator["Giả lập test & Nhật ký Debug"]
     TopSettings --> CatMgr["Quản lý Danh mục"]
     TopSettings --> Backup["Sao lưu / Khôi phục JSON"]
 ```
@@ -110,18 +111,24 @@ flowchart TD
 
 ---
 
-### Flow 3 — Theo dõi chi tiêu & Kiểm soát ngân sách tháng
+### Flow 3 — Màn hình Overall (Tuần / Tháng · Lịch dòng tiền · Biểu đồ danh mục)
 
 ```mermaid
-flowchart LR
-    Dash["Tab Tổng quan"] --> SwitchMonth["Chọn tháng (< Tháng 12/2026 >)"]
-    Dash --> Donut["Xem Biểu đồ Donut theo danh mục"]
-    Donut -->|"Chạm vào 1 danh mục"| FilteredTx["Mở Tab Giao dịch đã lọc sẵn danh mục & tháng đó"]
-    Dash --> BudgetsTab["Tab Ngân sách"]
-    BudgetsTab --> CheckBar{"Kiểm tra tiến độ"}
-    CheckBar -->|"< 80%"| Safe["Xanh lá — An toàn"]
-    CheckBar -->|"80% – 100%"| Warn["Vàng hổ phách — Sắp chạm hạn mức"]
-    CheckBar -->|"> 100%"| Over["Đỏ san hô — Đã vượt ngân sách"]
+flowchart TD
+    Overall["Tab Tổng quan (Overall)"] --> Mode{"Chọn chế độ [ Tuần | Tháng ]"}
+
+    Mode -->|"Chế độ Tháng"| MonthBar["Thanh tháng (< Tháng 12/2026 📅 >)"]
+    MonthBar -->|"Chạm vào dòng Tháng"| ToggleCal["Mở rộng / Thu gọn Calendar tháng ngay trên Overall"]
+    ToggleCal --> CalGrid["Lưới lịch 7 cột (T2–CN): hiện số tiền rút gọn dưới mỗi ngày (-55k / +18tr)"]
+    CalGrid -->|"Chạm vào 1 ngày bất kỳ"| SqlDay["Query Room SQLite theo ngày (dayStart..dayEnd)"]
+
+    Mode -->|"Chế độ Tuần"| WeekBar["Thanh tuần (< 07/12 – 13/12 >)"]
+    WeekBar --> WeekChart["Biểu đồ cột 7 ngày (T2–CN)"]
+    WeekChart -->|"Chạm vào 1 cột ngày"| SqlDay
+
+    SqlDay --> DayPanel["Panel chi tiết ngày: Tổng Thu/Chi ngày + danh sách giao dịch + nút Thêm vào ngày này"]
+    Overall --> Donut["Biểu đồ Donut theo danh mục của Tuần/Tháng đang xem"]
+    Donut -->|"Chạm vào 1 danh mục"| FilteredTx["Mở Tab Giao dịch đã lọc sẵn danh mục đó"]
 ```
 
 ---
@@ -188,12 +195,15 @@ flowchart LR
 | **US-11** | **P0** | Là người dùng, tôi muốn duyệt thông báo ngân hàng trong **Hộp thư chờ duyệt** chỉ với 1 chạm (hoặc chuyển nhanh thành *Chuyển khoản nội bộ* nếu tôi tự chuyển tiền giữa 2 ví của mình). | Mỗi thẻ trong Hộp thư cho đổi nhanh Chi / Thu / Nội bộ, chọn Ví nguồn/đích, Danh mục và bấm "Duyệt & Lưu" hoặc "Bỏ qua"; icon Tab Hộp thư hiện badge số lượng đang chờ. | `Đã có` |
 | **US-12** | **P1** | Là người dùng/developer, tôi muốn có trình **Giả lập thông báo & Nhật ký Debug** ngay trong app để dán thử mẫu tin ngân hàng thật trên máy mình và kiểm tra lý do một tin bị nhận hay bỏ qua. | Sheet Giả lập có sẵn mẫu của 10 ngân hàng + nút thử tin QC/OTP; Nhật ký lưu 60 sự kiện gần nhất ngay trên máy và có nút xóa sạch log. | `Đã có` |
 
-### Epic 4 — Tổng quan, Phân tích & Ngân sách tháng
+### Epic 4 — Trạng thái Hôm nay (Home), Tổng quan (Overall) & Ngân sách
 
 | ID | Ưu tiên | User Story | Tiêu chí nghiệm thu (Acceptance Criteria) | Trạng thái |
 | :--- | :---: | :--- | :--- | :---: |
-| **US-13** | **P0** | Là người dùng, tôi muốn mở app lên thấy ngay Tổng tài sản hiện tại, Tổng Thu/Chi trong tháng và Biểu đồ cơ cấu chi tiêu theo danh mục. | Hero Card hiển thị rõ Tổng số dư, Thu tháng, Chi tháng; có thanh chuyển tháng `< Tháng MM/yyyy >`; biểu đồ Donut hiển thị tỷ trọng từng danh mục. | `Đã có` |
-| **US-14** | **P1** | Là người dùng, khi thấy một danh mục chiếm tỷ trọng cao trên biểu đồ Donut, tôi muốn bấm trực tiếp vào danh mục đó để xem danh sách các khoản chi cụ thể. | Chạm vào dòng chú thích danh mục dưới/cạnh biểu đồ Donut sẽ chuyển sang Tab Giao dịch đã lọc sẵn theo danh mục và tháng đang xem. | `Cần xây mới` |
+| **US-12B** | **P0** | Là người dùng mở app trong ngày, tôi muốn màn hình **Hôm nay (Home)** hiển thị gọn gàng Chi tiêu hôm nay, **thanh hạn mức chi tiêu mục tiêu/ngày** (tính từ ngân sách tháng chia số ngày còn lại), thanh nhập nhanh tối giản (không chip gợi ý) và danh sách giao dịch phát sinh hôm nay. | Home chỉ tập trung trạng thái ngày hiện tại; thanh tiến độ đổi màu Xanh/Vàng/Đỏ theo mục tiêu ngày (hoặc gợi ý chạm để đặt ngân sách tháng nếu chưa đặt); nút Chuông góc trên hiện badge số thông báo ngân hàng chưa duyệt. | `Đã có` |
+| **US-13A** | **P0** | Là người dùng muốn xem bức tranh chi tiêu dài hơn, tôi muốn vào riêng màn **Tổng quan (Overall)** để chuyển nhanh giữa **Theo tuần** và **Theo tháng**, thấy ngay Dòng tiền ròng, Tổng thu và Tổng chi của kỳ. | Segmented toggle `[ Theo tuần | Theo tháng ]` trên tab riêng **Tổng quan**; Hero Card hiển thị Dòng tiền ròng, Tổng thu, Tổng chi và tổng số giao dịch của kỳ. | `Đã có` |
+| **US-13B** | **P0** | Là người dùng ở chế độ Tháng của màn Tổng quan, tôi muốn thấy **Lịch dòng tiền (Calendar)** với số tiền biến động rút gọn hiển thị dưới từng ngày (và chạm vào dòng Tháng để đóng/mở gọn). | Calendar 7 cột (T2–CN); mỗi ô ngày hiện số rút gọn không vỡ dòng (`-55k`, `+18tr`); ngày hôm nay và ngày đang chọn được đánh dấu rõ ràng. | `Đã có` |
+| **US-13C** | **P0** | Là người dùng, khi chạm vào một ngày bất kỳ trên Lịch tháng (hoặc một cột ngày ở chế độ Tuần), tôi muốn app truy vấn SQLite ra toàn bộ giao dịch của ngày đó ngay bên dưới. | Truy vấn indexed SQL (`transactionTimeMillis >= dayStart AND < dayEnd`) qua Room `Flow`; hiện tổng Thu/Chi trong ngày, danh sách giao dịch ngày đó và nút `+ Thêm` mở sẵn Sheet nhập với đúng ngày đã chọn. | `Đã có` |
+| **US-14** | **P1** | Là người dùng, khi thấy một danh mục chiếm tỷ trọng cao trên biểu đồ Donut, tôi muốn bấm trực tiếp vào danh mục đó để xem danh sách các khoản chi cụ thể. | Chạm vào dòng chú thích danh mục trên biểu đồ Donut sẽ chuyển sang Tab Giao dịch đã lọc sẵn theo danh mục đó. | `Đã có` |
 | **US-15** | **P0** | Là người dùng, tôi muốn đặt hạn mức ngân sách theo tháng cho từng danh mục chi tiêu và nhận cảnh báo màu trực quan khi sắp vượt hoặc đã vượt hạn mức. | Thanh tiến độ đổi màu Xanh (`<80%`), Vàng cảnh báo (`80%–100%`), Đỏ vượt mức (`>100%`), hiển thị chính xác số tiền còn lại hoặc số tiền vượt. | `Đã có` |
 | **US-16** | **P2** | Là người dùng, tôi muốn tự thêm hoặc xóa các danh mục Thu/Chi riêng (với icon và màu sắc tùy chọn) ngoài bộ mặc định. | Trong Cài đặt có trình quản lý danh mục riêng theo 2 nhóm Chi tiêu / Thu nhập; bảo vệ danh mục mặc định không bị xóa nhầm. | `Đã có` |
 

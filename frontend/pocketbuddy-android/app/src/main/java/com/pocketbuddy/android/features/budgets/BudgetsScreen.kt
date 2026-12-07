@@ -50,7 +50,9 @@ import com.pocketbuddy.android.app.theme.LocalFinanceColors
 import com.pocketbuddy.android.components.CategoryBadge
 import com.pocketbuddy.android.components.MonthSelectorBar
 import com.pocketbuddy.android.components.PocketCard
+import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
+import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.BudgetProgress
 import com.pocketbuddy.android.domain.model.CategoryEntity
 import com.pocketbuddy.android.domain.model.TransactionType
@@ -60,6 +62,7 @@ import java.time.YearMonth
 @Composable
 fun BudgetsScreen(
     selectedMonth: YearMonth,
+    baseCurrency: String = "VND",
     budgets: List<BudgetProgress>,
     categories: List<CategoryEntity>,
     onPreviousMonth: () -> Unit,
@@ -107,7 +110,7 @@ fun BudgetsScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = FormatUtils.formatVnd(totalLimit),
+                            text = CurrencyConverter.formatMoney(totalLimit, baseCurrency),
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -148,15 +151,15 @@ fun BudgetsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Đã chi: ${FormatUtils.formatVnd(totalSpent)}",
+                            text = "Đã chi: ${CurrencyConverter.formatMoney(totalSpent, baseCurrency)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = if (totalSpent <= totalLimit) {
-                                "Còn lại: ${FormatUtils.formatVnd(totalLimit - totalSpent)}"
+                                "Còn lại: ${CurrencyConverter.formatMoney(totalLimit - totalSpent, baseCurrency)}"
                             } else {
-                                "Vượt ${FormatUtils.formatVnd(totalSpent - totalLimit)}"
+                                "Vượt ${CurrencyConverter.formatMoney(totalSpent - totalLimit, baseCurrency)}"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
@@ -187,7 +190,7 @@ fun BudgetsScreen(
                 PocketCard(
                     onClick = {
                         editingCategoryId = progress.category.id
-                        editingLimitText = progress.budget.limitAmount.toString()
+                        editingLimitText = CurrencyConverter.formatMinorToEditableMajor(progress.budget.limitAmount, baseCurrency)
                         showEditor = true
                     }
                 ) {
@@ -218,7 +221,7 @@ fun BudgetsScreen(
                                 }
                             }
                             Text(
-                                text = "${FormatUtils.formatVnd(progress.spentAmount)} / ${FormatUtils.formatVnd(progress.budget.limitAmount)}",
+                                text = "${CurrencyConverter.formatMoney(progress.spentAmount, baseCurrency)} / ${CurrencyConverter.formatMoney(progress.budget.limitAmount, baseCurrency)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -251,11 +254,11 @@ fun BudgetsScreen(
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = if (progress.isOverBudget) {
-                            "Đã vượt ngân sách ${FormatUtils.formatVnd(-progress.remainingAmount)}"
+                            "Đã vượt ngân sách ${CurrencyConverter.formatMoney(-progress.remainingAmount, baseCurrency)}"
                         } else if (progress.isWarning) {
-                            "Sắp chạm hạn mức · còn ${FormatUtils.formatVnd(progress.remainingAmount)}"
+                            "Sắp chạm hạn mức · còn ${CurrencyConverter.formatMoney(progress.remainingAmount, baseCurrency)}"
                         } else {
-                            "Còn lại ${FormatUtils.formatVnd(progress.remainingAmount)}"
+                            "Còn lại ${CurrencyConverter.formatMoney(progress.remainingAmount, baseCurrency)}"
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = barColor
@@ -267,7 +270,8 @@ fun BudgetsScreen(
 
     if (showEditor) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val parsedLimit = editingLimitText.toLongOrNull() ?: 0L
+        val currInfo = SupportedCurrencies.of(baseCurrency)
+        val parsedLimit = CurrencyConverter.parseMajorInputToMinor(editingLimitText, baseCurrency) ?: 0L
         ModalBottomSheet(
             onDismissRequest = { showEditor = false },
             sheetState = sheetState
@@ -302,13 +306,21 @@ fun BudgetsScreen(
 
                 OutlinedTextField(
                     value = editingLimitText,
-                    onValueChange = { raw -> editingLimitText = raw.filter { it.isDigit() }.take(12) },
-                    label = { Text("Hạn mức tháng (VND)") },
-                    placeholder = { Text("Ví dụ: 3000000") },
-                    supportingText = {
-                        if (parsedLimit > 0L) Text(FormatUtils.formatVnd(parsedLimit))
+                    onValueChange = { raw ->
+                        editingLimitText = if (currInfo.decimalDigits > 0) {
+                            raw.filter { it.isDigit() || it == '.' || it == ',' }.take(14)
+                        } else {
+                            raw.filter { it.isDigit() }.take(12)
+                        }
                     },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = { Text("Hạn mức tháng (${currInfo.code})") },
+                    placeholder = { Text(if (currInfo.decimalDigits > 0) "VD: 300" else "VD: 3000000") },
+                    supportingText = {
+                        if (parsedLimit > 0L) Text(CurrencyConverter.formatMoney(parsedLimit, baseCurrency))
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (currInfo.decimalDigits > 0) KeyboardType.Decimal else KeyboardType.Number
+                    ),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

@@ -14,17 +14,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.pocketbuddy.android.domain.model.ThemeMode
 
-// Brand palette aligned with frontend/pocketbuddy-web/src/index.css
-val PocketSage = Color(0xFFDCEFE4)
-val PocketMint = Color(0xFFA8CDB5)
-val PocketCream = Color(0xFFF7F5EC)
-val PocketForest = Color(0xFF263D35)
-val PocketForestLight = Color(0xFF355449)
-val PocketSurfaceLight = Color(0xFFFFFDF8)
+// Unified calm green-neutral brand palette (harmonized across backgrounds, sheets, active states)
+val PocketSage = Color(0xFFE4F2EB)
+val PocketMint = Color(0xFF9AC5AF)
+val PocketCream = Color(0xFFF5F8F6)
+val PocketForest = Color(0xFF1F4E3D)
+val PocketForestLight = Color(0xFF2D6A54)
+val PocketSurfaceLight = Color(0xFFFFFFFF)
 
-val PocketDarkBg = Color(0xFF101714)
-val PocketDarkSurface = Color(0xFF18221E)
-val PocketDarkSurfaceVariant = Color(0xFF21302A)
+val PocketDarkBg = Color(0xFF0F1613)
+val PocketDarkSurface = Color(0xFF17221D)
+val PocketDarkSurfaceVariant = Color(0xFF203029)
 
 data class FinanceColors(
     val income: Color,
@@ -40,14 +40,14 @@ data class FinanceColors(
 
 val LightFinanceColors = FinanceColors(
     income = Color(0xFF1B7A46),
-    incomeContainer = Color(0xFFDCF2E5),
+    incomeContainer = Color(0xFFE1F4E9),
     expense = Color(0xFFC44536),
-    expenseContainer = Color(0xFFFAE2DF),
+    expenseContainer = Color(0xFFFAE4E1),
     transfer = Color(0xFF2463A6),
-    transferContainer = Color(0xFFDCEBFA),
+    transferContainer = Color(0xFFE1EEFB),
     warning = Color(0xFFB7791F),
     warningContainer = Color(0xFFFAF0D7),
-    cardBorder = Color(0x80A8CDB5)
+    cardBorder = Color(0xFFD4E3DA)
 )
 
 val DarkFinanceColors = FinanceColors(
@@ -66,23 +66,23 @@ val LocalFinanceColors = staticCompositionLocalOf { LightFinanceColors }
 
 private val LightColorScheme = lightColorScheme(
     primary = PocketForest,
-    onPrimary = PocketCream,
+    onPrimary = Color.White,
     primaryContainer = PocketSage,
     onPrimaryContainer = PocketForest,
     secondary = PocketForestLight,
-    onSecondary = PocketCream,
-    secondaryContainer = Color(0xFFE7F2EC),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFEAF4EE),
     onSecondaryContainer = PocketForest,
-    tertiary = Color(0xFF3E6B5B),
+    tertiary = Color(0xFF34735C),
     onTertiary = Color.White,
     background = PocketCream,
-    onBackground = PocketForest,
+    onBackground = Color(0xFF142921),
     surface = PocketSurfaceLight,
-    onSurface = PocketForest,
-    surfaceVariant = Color(0xFFEDF2EA),
-    onSurfaceVariant = Color(0xFF4B6159),
+    onSurface = Color(0xFF142921),
+    surfaceVariant = Color(0xFFECF3EF),
+    onSurfaceVariant = Color(0xFF51665D),
     outline = PocketMint,
-    outlineVariant = Color(0xFFD5E3DA),
+    outlineVariant = Color(0xFFD8E5DE),
     error = Color(0xFFC44536),
     onError = Color.White
 )

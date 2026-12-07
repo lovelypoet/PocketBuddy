@@ -6,45 +6,17 @@ import com.pocketbuddy.android.domain.model.CategoryEntity
 import com.pocketbuddy.android.domain.model.TransactionType
 
 object SeedData {
+    // Only seed 1 clean Cash wallet by default; users create their own bank/e-wallet accounts
+    // (e.g. SHB, MB, BNP Paribas...) in Onboarding or via "+ Thêm ví" without misleading bank links.
     val defaultAccounts: List<AccountEntity> = listOf(
         AccountEntity(
             name = "Tiền mặt",
             type = AccountType.CASH,
             initialBalance = 0L,
+            currencyCode = "VND",
             iconKey = "payments",
-            colorHex = 0xFF2E7D32
-        ),
-        AccountEntity(
-            name = "Vietcombank",
-            type = AccountType.BANK,
-            initialBalance = 0L,
-            iconKey = "account_balance",
-            colorHex = 0xFF006B3F,
-            linkedPackageName = "com.VCB"
-        ),
-        AccountEntity(
-            name = "Techcombank",
-            type = AccountType.BANK,
-            initialBalance = 0L,
-            iconKey = "account_balance",
-            colorHex = 0xFFC62828,
-            linkedPackageName = "vn.com.techcombank.bb.app"
-        ),
-        AccountEntity(
-            name = "MB Bank",
-            type = AccountType.BANK,
-            initialBalance = 0L,
-            iconKey = "account_balance",
-            colorHex = 0xFF1565C0,
-            linkedPackageName = "com.mbmobile"
-        ),
-        AccountEntity(
-            name = "MoMo",
-            type = AccountType.E_WALLET,
-            initialBalance = 0L,
-            iconKey = "account_balance_wallet",
-            colorHex = 0xFFA50064,
-            linkedPackageName = "com.mservice.momotransfer"
+            colorHex = 0xFF2E7D32,
+            linkedPackageName = null
         )
     )
 

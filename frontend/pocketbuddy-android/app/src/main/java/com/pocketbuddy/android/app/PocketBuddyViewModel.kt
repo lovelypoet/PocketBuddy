@@ -3,16 +3,21 @@ package com.pocketbuddy.android.app
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
+import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.AccountEntity
 import com.pocketbuddy.android.domain.model.AccountType
 import com.pocketbuddy.android.domain.model.AccountWithBalance
 import com.pocketbuddy.android.domain.model.BudgetProgress
 import com.pocketbuddy.android.domain.model.CategoryEntity
+import com.pocketbuddy.android.domain.model.DailyTargetStatus
 import com.pocketbuddy.android.domain.model.KeywordRuleEntity
 import com.pocketbuddy.android.domain.model.MonthlySummary
 import com.pocketbuddy.android.domain.model.NotificationDebugLogEntity
+import com.pocketbuddy.android.domain.model.OverallPeriodMode
 import com.pocketbuddy.android.domain.model.PendingNotificationEntity
+import com.pocketbuddy.android.domain.model.PeriodSummary
 import com.pocketbuddy.android.domain.model.ThemeMode
 import com.pocketbuddy.android.domain.model.TransactionDetail
 import com.pocketbuddy.android.domain.model.TransactionEntity
@@ -30,9 +35,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.YearMonth
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -46,8 +54,29 @@ class PocketBuddyViewModel(
     private val _selectedMonth = MutableStateFlow(FormatUtils.currentYearMonth())
     val selectedMonth: StateFlow<YearMonth> = _selectedMonth.asStateFlow()
 
+    private val _overallPeriodMode = MutableStateFlow(OverallPeriodMode.MONTH)
+    val overallPeriodMode: StateFlow<OverallPeriodMode> = _overallPeriodMode.asStateFlow()
+
+    private val _selectedWeekStart = MutableStateFlow(FormatUtils.startOfWeek(LocalDate.now()))
+    val selectedWeekStart: StateFlow<LocalDate> = _selectedWeekStart.asStateFlow()
+
+    private val _selectedCalendarDate = MutableStateFlow<LocalDate?>(null)
+    val selectedCalendarDate: StateFlow<LocalDate?> = _selectedCalendarDate.asStateFlow()
+
+    private val _txCategoryFilterId = MutableStateFlow<Long?>(null)
+    val txCategoryFilterId: StateFlow<Long?> = _txCategoryFilterId.asStateFlow()
+
     private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
+
+    val baseCurrency: StateFlow<String> = preferences.baseCurrency
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "VND")
+
+    val exchangeRatesToVnd: StateFlow<Map<String, Double>> = preferences.exchangeRatesToVnd
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SupportedCurrencies.defaultRatesToVnd)
+
+    val onboardingCompleted: StateFlow<Boolean?> = preferences.onboardingCompleted
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val accountsWithBalances: StateFlow<List<AccountWithBalance>> = repository
         .observeAccountsWithBalances()
@@ -61,17 +90,127 @@ class PocketBuddyViewModel(
         .observeTransactionDetails()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val monthlySummary: StateFlow<MonthlySummary> = _selectedMonth
-        .flatMapLatest { repository.observeMonthlySummary(it) }
+    val monthlySummary: StateFlow<MonthlySummary> = combine(
+        _selectedMonth,
+        baseCurrency,
+        exchangeRatesToVnd
+    ) { month, base, rates -> Triple(month, base, rates) }
+        .flatMapLatest { (month, base, rates) ->
+            repository.observeMonthlySummary(month, base, rates)
+        }
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
             MonthlySummary(FormatUtils.yearMonthKey(FormatUtils.currentYearMonth()), 0L, 0L, emptyList())
         )
 
-    val budgets: StateFlow<List<BudgetProgress>> = _selectedMonth
-        .flatMapLatest { repository.observeBudgetProgress(it) }
+    private data class PeriodQueryKey(
+        val mode: OverallPeriodMode,
+        val month: YearMonth,
+        val weekStart: LocalDate,
+        val baseCurrency: String,
+        val rates: Map<String, Double>
+    )
+
+    val overallSummary: StateFlow<PeriodSummary> = combine(
+        _overallPeriodMode,
+        _selectedMonth,
+        _selectedWeekStart,
+        baseCurrency,
+        exchangeRatesToVnd
+    ) { mode, month, weekStart, base, rates ->
+        PeriodQueryKey(mode, month, weekStart, base, rates)
+    }
+        .flatMapLatest { key ->
+            repository.observePeriodSummary(
+                mode = key.mode,
+                yearMonth = key.month,
+                weekStart = key.weekStart,
+                baseCurrency = key.baseCurrency,
+                ratesToVnd = key.rates
+            )
+        }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            PeriodSummary(
+                mode = OverallPeriodMode.MONTH,
+                periodLabel = FormatUtils.formatYearMonth(FormatUtils.currentYearMonth()),
+                startDate = FormatUtils.currentYearMonth().atDay(1),
+                endDate = FormatUtils.currentYearMonth().atEndOfMonth(),
+                totalIncome = 0L,
+                totalExpense = 0L,
+                categoryBreakdown = emptyList(),
+                dailyCashflows = emptyMap()
+            )
+        )
+
+    val selectedDayTransactions: StateFlow<List<TransactionDetail>> = _selectedCalendarDate
+        .flatMapLatest { date ->
+            if (date == null) flowOf(emptyList())
+            else repository.observeTransactionsForDay(date)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val todayTransactions: StateFlow<List<TransactionDetail>> = repository
+        .observeTransactionsForDay(LocalDate.now())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val budgets: StateFlow<List<BudgetProgress>> = combine(
+        _selectedMonth,
+        baseCurrency,
+        exchangeRatesToVnd
+    ) { month, base, rates -> Triple(month, base, rates) }
+        .flatMapLatest { (month, base, rates) ->
+            repository.observeBudgetProgress(month, base, rates)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val currentMonthBudgets = combine(baseCurrency, exchangeRatesToVnd) { base, rates -> base to rates }
+        .flatMapLatest { (base, rates) ->
+            repository.observeBudgetProgress(FormatUtils.currentYearMonth(), base, rates)
+        }
+
+    private val currentMonthSummary = combine(baseCurrency, exchangeRatesToVnd) { base, rates -> base to rates }
+        .flatMapLatest { (base, rates) ->
+            repository.observeMonthlySummary(FormatUtils.currentYearMonth(), base, rates)
+        }
+
+    val todayDailyTarget: StateFlow<DailyTargetStatus> = combine(
+        todayTransactions,
+        currentMonthBudgets,
+        currentMonthSummary,
+        baseCurrency,
+        exchangeRatesToVnd
+    ) { todayList, monthBudgets, monthSummary, base, rates ->
+        val today = LocalDate.now()
+        val ym = YearMonth.from(today)
+        val remainingDays = (ym.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
+        val todayExpense = todayList
+            .filter { it.transaction.type == TransactionType.EXPENSE }
+            .sumOf { CurrencyConverter.convert(it.transaction.amount, it.transaction.currencyCode, base, rates) }
+        val todayIncome = todayList
+            .filter { it.transaction.type == TransactionType.INCOME }
+            .sumOf { CurrencyConverter.convert(it.transaction.amount, it.transaction.currencyCode, base, rates) }
+
+        val monthlyBudgetTotal = monthBudgets.sumOf { it.budget.limitAmount }
+        val spentBeforeToday = (monthSummary.totalExpense - todayExpense).coerceAtLeast(0L)
+        val remainingBeforeToday = (monthlyBudgetTotal - spentBeforeToday).coerceAtLeast(0L)
+        val dailyTarget = if (monthlyBudgetTotal > 0L) remainingBeforeToday / remainingDays else 0L
+
+        DailyTargetStatus(
+            todayExpense = todayExpense,
+            todayIncome = todayIncome,
+            monthlyBudgetTotal = monthlyBudgetTotal,
+            monthlySpentBeforeToday = spentBeforeToday,
+            dailyTargetAmount = dailyTarget,
+            remainingDaysInMonth = remainingDays
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        DailyTargetStatus(0L, 0L, 0L, 0L, 0L, 1)
+    )
 
     val pendingNotifications: StateFlow<List<PendingNotificationEntity>> = repository
         .observePendingNotifications()
@@ -93,17 +232,87 @@ class PocketBuddyViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.SYSTEM)
 
     val bankListenerEnabled: StateFlow<Boolean> = preferences.bankListenerEnabled
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val debugLogEnabled: StateFlow<Boolean> = preferences.debugLogEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
     fun previousMonth() {
         _selectedMonth.value = _selectedMonth.value.minusMonths(1)
+        _selectedCalendarDate.value = null
     }
 
     fun nextMonth() {
         _selectedMonth.value = _selectedMonth.value.plusMonths(1)
+        _selectedCalendarDate.value = null
+    }
+
+    fun setOverallPeriodMode(mode: OverallPeriodMode) {
+        _overallPeriodMode.value = mode
+        val today = LocalDate.now()
+        _selectedCalendarDate.value = if (mode == OverallPeriodMode.WEEK) {
+            val ws = _selectedWeekStart.value
+            if (!today.isBefore(ws) && !today.isAfter(ws.plusDays(6))) today else ws
+        } else {
+            null
+        }
+    }
+
+    fun previousOverallPeriod() {
+        when (_overallPeriodMode.value) {
+            OverallPeriodMode.MONTH -> previousMonth()
+            OverallPeriodMode.WEEK -> {
+                _selectedWeekStart.value = _selectedWeekStart.value.minusWeeks(1)
+                _selectedCalendarDate.value = _selectedWeekStart.value
+            }
+        }
+    }
+
+    fun nextOverallPeriod() {
+        when (_overallPeriodMode.value) {
+            OverallPeriodMode.MONTH -> nextMonth()
+            OverallPeriodMode.WEEK -> {
+                _selectedWeekStart.value = _selectedWeekStart.value.plusWeeks(1)
+                _selectedCalendarDate.value = _selectedWeekStart.value
+            }
+        }
+    }
+
+    fun selectCalendarDate(date: LocalDate?) {
+        _selectedCalendarDate.value = if (_selectedCalendarDate.value == date) null else date
+    }
+
+    fun setTransactionCategoryFilter(categoryId: Long?) {
+        _txCategoryFilterId.value = categoryId
+    }
+
+    fun completeOnboarding(
+        chosenBaseCurrency: String,
+        wallets: List<AccountEntity>,
+        enableNotificationListener: Boolean
+    ) {
+        viewModelScope.launch {
+            preferences.setBaseCurrency(chosenBaseCurrency)
+            preferences.setBankListenerEnabled(enableNotificationListener)
+            if (wallets.isNotEmpty()) {
+                repository.applyOnboardingWallets(wallets)
+            }
+            preferences.setOnboardingCompleted(true)
+            _snackbarMessages.tryEmit("Chào mừng bạn đến với PocketBuddy!")
+        }
+    }
+
+    fun skipOnboarding() {
+        viewModelScope.launch {
+            repository.ensureSeeded()
+            preferences.setOnboardingCompleted(true)
+        }
+    }
+
+    fun reopenOnboarding() {
+        viewModelScope.launch {
+            preferences.setOnboardingCompleted(false)
+        }
     }
 
     fun parseQuickAdd(input: String): QuickAddParseResult {
@@ -116,15 +325,33 @@ class PocketBuddyViewModel(
     }
 
     fun saveQuickAdd(parsed: QuickAddParseResult) {
-        val amount = parsed.amount ?: return
-        val accountId = parsed.suggestedAccount?.id ?: accountsWithBalances.value.firstOrNull()?.account?.id ?: return
+        val rawAmount = parsed.amount ?: return
+        val account = parsed.suggestedAccount ?: accountsWithBalances.value.firstOrNull()?.account ?: return
+        val amountInAccountCurrency = CurrencyConverter.convert(
+            amountMinor = rawAmount,
+            fromCode = parsed.currencyCode,
+            toCode = account.currencyCode,
+            ratesToVnd = exchangeRatesToVnd.value
+        )
+        val toAccount = if (parsed.type == TransactionType.TRANSFER) parsed.suggestedToAccount else null
+        val toAmount = if (toAccount != null && toAccount.currencyCode != account.currencyCode) {
+            CurrencyConverter.convert(
+                amountMinor = amountInAccountCurrency,
+                fromCode = account.currencyCode,
+                toCode = toAccount.currencyCode,
+                ratesToVnd = exchangeRatesToVnd.value
+            )
+        } else null
+
         viewModelScope.launch {
             repository.saveTransaction(
                 TransactionEntity(
                     type = parsed.type,
-                    amount = amount,
-                    accountId = accountId,
-                    toAccountId = if (parsed.type == TransactionType.TRANSFER) parsed.suggestedToAccount?.id else null,
+                    amount = amountInAccountCurrency,
+                    currencyCode = account.currencyCode,
+                    accountId = account.id,
+                    toAccountId = toAccount?.id,
+                    toAmount = toAmount,
                     categoryId = if (parsed.type == TransactionType.TRANSFER) null else parsed.suggestedCategory?.id,
                     note = parsed.note,
                     transactionTimeMillis = parsed.transactionTimeMillis,
@@ -132,7 +359,9 @@ class PocketBuddyViewModel(
                 ),
                 learnKeywordFromNote = true
             )
-            _snackbarMessages.tryEmit("Đã lưu: ${parsed.note} (${FormatUtils.formatVnd(amount)})")
+            _snackbarMessages.tryEmit(
+                "Đã lưu: ${parsed.note} (${CurrencyConverter.formatMoney(amountInAccountCurrency, account.currencyCode)})"
+            )
         }
     }
 
@@ -140,8 +369,10 @@ class PocketBuddyViewModel(
         existingId: Long,
         type: TransactionType,
         amount: Long,
+        currencyCode: String,
         accountId: Long,
         toAccountId: Long?,
+        toAmount: Long?,
         categoryId: Long?,
         merchantName: String?,
         note: String?,
@@ -155,10 +386,12 @@ class PocketBuddyViewModel(
                     id = existingId,
                     type = type,
                     amount = amount,
+                    currencyCode = currencyCode,
                     accountId = accountId,
                     toAccountId = if (type == TransactionType.TRANSFER) toAccountId else null,
+                    toAmount = if (type == TransactionType.TRANSFER) toAmount else null,
                     categoryId = if (type == TransactionType.TRANSFER) null else categoryId,
-                    merchantName = merchantName?.trim()?.takeIf { it.isNotEmpty() },
+                    merchantName = if (type == TransactionType.TRANSFER) null else merchantName?.trim()?.takeIf { it.isNotEmpty() },
                     note = note?.trim()?.takeIf { it.isNotEmpty() },
                     transactionTimeMillis = transactionTimeMillis,
                     source = source
@@ -181,6 +414,7 @@ class PocketBuddyViewModel(
         existingId: Long,
         name: String,
         type: AccountType,
+        currencyCode: String,
         initialBalance: Long,
         colorHex: Long,
         linkedPackageName: String?
@@ -197,13 +431,15 @@ class PocketBuddyViewModel(
                     id = existingId,
                     name = name.trim(),
                     type = type,
+                    currencyCode = currencyCode,
                     initialBalance = initialBalance,
                     iconKey = iconKey,
                     colorHex = colorHex,
                     linkedPackageName = linkedPackageName?.takeIf { it.isNotBlank() }
                 )
             )
-            _snackbarMessages.tryEmit(if (existingId == 0L) "Đã thêm ví \"$name\"" else "Đã cập nhật ví \"$name\"")
+            val trimmed = name.trim()
+            _snackbarMessages.tryEmit(if (existingId == 0L) "Đã thêm ví $trimmed" else "Đã cập nhật ví $trimmed")
         }
     }
 
@@ -271,7 +507,9 @@ class PocketBuddyViewModel(
                 merchantName = pending.parsedMerchant,
                 note = note
             )
-            _snackbarMessages.tryEmit("Đã duyệt giao dịch ${FormatUtils.formatVnd(pending.parsedAmount)}")
+            _snackbarMessages.tryEmit(
+                "Đã duyệt giao dịch ${CurrencyConverter.formatMoney(pending.parsedAmount, pending.currencyCode)}"
+            )
         }
     }
 
@@ -310,6 +548,20 @@ class PocketBuddyViewModel(
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { preferences.setThemeMode(mode) }
+    }
+
+    fun setBaseCurrency(code: String) {
+        viewModelScope.launch {
+            preferences.setBaseCurrency(code)
+            _snackbarMessages.tryEmit("Đã đổi tiền tệ chính sang $code")
+        }
+    }
+
+    fun setExchangeRateToVnd(currencyCode: String, rateToVnd: Double) {
+        viewModelScope.launch {
+            preferences.setExchangeRateToVnd(currencyCode, rateToVnd)
+            _snackbarMessages.tryEmit("Đã cập nhật tỷ giá 1 $currencyCode = ${FormatUtils.formatVnd(rateToVnd.toLong())}")
+        }
     }
 
     fun setBankListenerEnabled(enabled: Boolean) {

@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pocketbuddy.android.app.theme.LocalFinanceColors
+import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
 import com.pocketbuddy.android.domain.model.CategorySpending
 import com.pocketbuddy.android.domain.model.TransactionDetail
@@ -138,6 +139,8 @@ fun MonthSelectorBar(
 fun DonutSpendingChart(
     breakdown: List<CategorySpending>,
     totalExpense: Long,
+    baseCurrency: String = "VND",
+    onCategoryClick: ((Long) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
@@ -182,7 +185,7 @@ fun DonutSpendingChart(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = FormatUtils.formatCompactVnd(totalExpense),
+                    text = CurrencyConverter.formatCompactMoney(totalExpense, baseCurrency),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -193,18 +196,26 @@ fun DonutSpendingChart(
 
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (breakdown.isEmpty()) {
                 Text(
-                    text = "Chưa có khoản chi nào trong tháng này.",
+                    text = "Chưa có khoản chi nào trong kỳ này.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
                 breakdown.take(4).forEach { item ->
+                    val rowMod = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .then(
+                            if (onCategoryClick != null) Modifier.clickable { onCategoryClick(item.category.id) }
+                            else Modifier
+                        )
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = rowMod,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
@@ -285,9 +296,17 @@ fun TransactionRow(
         TransactionType.TRANSFER -> financeColors.transfer
     }
     val signedAmount = when (tx.type) {
-        TransactionType.INCOME -> "+${FormatUtils.formatVnd(tx.amount)}"
-        TransactionType.EXPENSE -> "-${FormatUtils.formatVnd(tx.amount)}"
-        TransactionType.TRANSFER -> FormatUtils.formatVnd(tx.amount)
+        TransactionType.INCOME -> "+${CurrencyConverter.formatMoney(tx.amount, tx.currencyCode)}"
+        TransactionType.EXPENSE -> "-${CurrencyConverter.formatMoney(tx.amount, tx.currencyCode)}"
+        TransactionType.TRANSFER -> {
+            val fromStr = CurrencyConverter.formatMoney(tx.amount, tx.currencyCode)
+            val toCurr = detail.toAccount?.currencyCode
+            if (toCurr != null && toCurr != tx.currencyCode && tx.toAmount != null) {
+                "$fromStr → ${CurrencyConverter.formatMoney(tx.toAmount, toCurr)}"
+            } else {
+                fromStr
+            }
+        }
     }
 
     Row(
