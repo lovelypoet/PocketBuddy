@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Balance
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -73,6 +74,7 @@ import com.pocketbuddy.android.components.LargeBalanceInputField
 import com.pocketbuddy.android.components.PocketCard
 import com.pocketbuddy.android.components.WalletTypeGrid2x2
 import com.pocketbuddy.android.domain.CurrencyConverter
+import com.pocketbuddy.android.domain.ReconcileStrategy
 import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.AccountEntity
 import com.pocketbuddy.android.domain.model.AccountType
@@ -95,10 +97,20 @@ fun AccountsScreen(
         linkedPackageName: String?
     ) -> Unit,
     onArchiveAccount: (Long) -> Unit,
+    onReconcileAccount: (
+        accountId: Long,
+        accountName: String,
+        currencyCode: String,
+        targetBalanceMinor: Long,
+        strategy: ReconcileStrategy,
+        note: String?
+    ) -> Unit = { _, _, _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var showCreateSheet by remember { mutableStateOf(false) }
+    var reconcileAccountId by remember { mutableStateOf<Long?>(null) }
+    var showReconcileSheet by remember { mutableStateOf(false) }
 
     val totalInBaseCurrency = remember(accountsWithBalances, baseCurrency, exchangeRatesToVnd) {
         accountsWithBalances.sumOf { item ->
@@ -159,26 +171,9 @@ fun AccountsScreen(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.68f)
                             )
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Button(
-                            onClick = { showCreateSheet = true },
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Thêm ví",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
                         text = CurrencyConverter.formatMoney(totalInBaseCurrency, baseCurrency),
@@ -199,6 +194,70 @@ fun AccountsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
                         )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = { showCreateSheet = true },
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Thêm ví",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        if (accountsWithBalances.isNotEmpty()) {
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        reconcileAccountId = accountsWithBalances.firstOrNull()?.account?.id
+                                        showReconcileSheet = true
+                                    },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Balance,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Đối soát",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -270,6 +329,15 @@ fun AccountsScreen(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
             )
         }
+    }
+
+    if (showReconcileSheet && accountsWithBalances.isNotEmpty()) {
+        ReconcileWalletSheet(
+            accountsWithBalances = accountsWithBalances,
+            initialAccountId = reconcileAccountId,
+            onDismiss = { showReconcileSheet = false },
+            onConfirmReconcile = onReconcileAccount
+        )
     }
 
     if (showCreateSheet || editingAccount != null) {
@@ -397,6 +465,51 @@ fun AccountsScreen(
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    if (current != null) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    reconcileAccountId = current.id
+                                    editingAccount = null
+                                    showCreateSheet = false
+                                    showReconcileSheet = true
+                                },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Balance,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Đối soát số dư thực tế",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = "Khớp nhanh nếu số dư lệch với thực tế",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // 1. Wallet Name
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(

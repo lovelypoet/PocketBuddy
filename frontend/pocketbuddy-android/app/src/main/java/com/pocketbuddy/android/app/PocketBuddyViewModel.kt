@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
+import com.pocketbuddy.android.domain.ReconcileStrategy
 import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.AccountEntity
 import com.pocketbuddy.android.domain.model.AccountType
@@ -464,6 +465,30 @@ class PocketBuddyViewModel(
         viewModelScope.launch {
             repository.archiveAccount(id)
             _snackbarMessages.tryEmit("Đã lưu trữ ví")
+        }
+    }
+
+    fun reconcileAccountBalance(
+        accountId: Long,
+        accountName: String,
+        currencyCode: String,
+        targetBalanceMinor: Long,
+        strategy: ReconcileStrategy,
+        note: String?
+    ) {
+        viewModelScope.launch {
+            val preview = repository.reconcileAccountBalance(
+                accountId = accountId,
+                targetBalanceMinor = targetBalanceMinor,
+                strategy = strategy,
+                note = note
+            )
+            if (preview != null && preview.hasDifference) {
+                val formattedTarget = CurrencyConverter.formatMoney(targetBalanceMinor, currencyCode)
+                _snackbarMessages.tryEmit("Đã đối soát ví $accountName về $formattedTarget")
+            } else {
+                _snackbarMessages.tryEmit("Số dư ví $accountName đã khớp")
+            }
         }
     }
 

@@ -41,9 +41,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pocketbuddy.android.domain.SupportedCurrencies
@@ -285,6 +289,9 @@ fun LargeBalanceInputField(
                 keyboardOptions = KeyboardOptions(
                     keyboardType = if (currInfo.decimalDigits > 0) KeyboardType.Decimal else KeyboardType.Number
                 ),
+                visualTransformation = remember(currInfo.decimalDigits) {
+                    ThousandGroupedVisualTransformation(allowDecimals = currInfo.decimalDigits > 0)
+                },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -337,4 +344,86 @@ private fun currencyShortNameVi(code: String): String = when (code.uppercase()) 
     "GBP" -> "Bảng Anh"
     "JPY" -> "Yên Nhật"
     else -> code
+}
+
+/**
+ * Cursor-safe visual grouping transformation for live monetary inputs (e.g., "1350000" -> "1.350.000").
+ */
+internal class ThousandGroupedVisualTransformation(
+    private val allowDecimals: Boolean
+) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val raw = text.text
+        if (raw.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
+
+        val isNegative = raw.startsWith("-")
+        val body = if (isNegative) raw.substring(1) else raw
+
+        val sepIdx = if (allowDecimals) {
+            body.indexOfFirst { it == ',' || it == '.' }
+        } else {
+            -1
+        }
+        val intPart = if (sepIdx >= 0) body.substring(0, sepIdx) else body
+        val fracPart = if (sepIdx >= 0) body.substring(sepIdx).replace('.', ',') else ""
+
+        // Only group pure digit integer parts so user-typed dots won't double-group
+        val canGroup = intPart.length > 3 && intPart.all { it.isDigit() }
+        if (!canGroup && fracPart.isEmpty()) {
+            return TransformedText(text, OffsetMapping.Identity)
+        }
+
+        val out = StringBuilder()
+        val origToTrans = IntArray(raw.length + 1)
+        val transToOrigList = ArrayList<Int>(raw.length + 8)
+
+        var origPos = 0
+        if (isNegative) {
+            origToTrans[0] = 0
+            out.append('-')
+            transToOrigList.add(0)
+            origPos = 1
+        }
+
+        val intStartOrig = origPos
+        if (canGroup) {
+            for (i in intPart.indices) {
+                origToTrans[intStartOrig + i] = out.length
+                if (i > 0 && (intPart.length - i) % 3 == 0) {
+                    out.append('.')
+                    transToOrigList.add(intStartOrig + i)
+                }
+                out.append(intPart[i])
+                transToOrigList.add(intStartOrig + i)
+            }
+        } else {
+            for (i in intPart.indices) {
+                origToTrans[intStartOrig + i] = out.length
+                out.append(intPart[i])
+                transToOrigList.add(intStartOrig + i)
+            }
+        }
+
+        val fracStartOrig = intStartOrig + intPart.length
+        for (i in fracPart.indices) {
+            origToTrans[fracStartOrig + i] = out.length
+            out.append(fracPart[i])
+            transToOrigList.add(fracStartOrig + i)
+        }
+
+        origToTrans[raw.length] = out.length
+        transToOrigList.add(raw.length)
+
+        val formatted = out.toString()
+        val mapping = object : OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int {
+                return origToTrans[offset.coerceIn(0, raw.length)]
+            }
+
+            override fun transformedToOriginal(offset: Int): Int {
+                return transToOrigList[offset.coerceIn(0, formatted.length)]
+            }
+        }
+        return TransformedText(AnnotatedString(formatted), mapping)
+    }
 }

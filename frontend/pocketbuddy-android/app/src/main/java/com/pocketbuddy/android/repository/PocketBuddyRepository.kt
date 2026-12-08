@@ -3,7 +3,10 @@ package com.pocketbuddy.android.repository
 import androidx.room.withTransaction
 import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
+import com.pocketbuddy.android.domain.ReconcilePreview
+import com.pocketbuddy.android.domain.ReconcileStrategy
 import com.pocketbuddy.android.domain.SupportedCurrencies
+import com.pocketbuddy.android.domain.WalletReconciliationCalculator
 import com.pocketbuddy.android.domain.model.AccountEntity
 import com.pocketbuddy.android.domain.model.AccountWithBalance
 import com.pocketbuddy.android.domain.model.BudgetEntity
@@ -112,6 +115,58 @@ class PocketBuddyRepository(
     }
 
     suspend fun archiveAccount(accountId: Long) = accountDao.archive(accountId)
+
+    suspend fun reconcileAccountBalance(
+        accountId: Long,
+        targetBalanceMinor: Long,
+        strategy: ReconcileStrategy,
+        note: String?
+    ): ReconcilePreview? {
+        return db.withTransaction {
+            val account = accountDao.getById(accountId) ?: return@withTransaction null
+            val allTx = transactionDao.getAllOnce()
+            var txDelta = 0L
+            for (tx in allTx) {
+                when (tx.type) {
+                    TransactionType.EXPENSE -> if (tx.accountId == accountId) txDelta -= tx.amount
+                    TransactionType.INCOME -> if (tx.accountId == accountId) txDelta += tx.amount
+                    TransactionType.TRANSFER -> {
+                        if (tx.accountId == accountId) txDelta -= tx.amount
+                        if (tx.toAccountId == accountId) txDelta += (tx.toAmount ?: tx.amount)
+                    }
+                }
+            }
+            val currentBalance = account.initialBalance + txDelta
+            val preview = WalletReconciliationCalculator.compute(currentBalance, targetBalanceMinor)
+            if (!preview.hasDifference) return@withTransaction preview
+
+            when (strategy) {
+                ReconcileStrategy.INITIAL_BALANCE_ONLY -> {
+                    accountDao.update(account.copy(initialBalance = account.initialBalance + preview.delta))
+                }
+                ReconcileStrategy.ADJUSTMENT_TRANSACTION -> {
+                    val adjType = preview.adjustmentType ?: return@withTransaction preview
+                    val categories = categoryDao.getAllOnce().filter { it.type == adjType }
+                    val fallbackCategory = categories.lastOrNull { it.name.contains("khác", ignoreCase = true) }
+                        ?: categories.lastOrNull()
+                    val cleanNote = note?.trim()?.takeIf { it.isNotBlank() } ?: "Đối soát số dư ví"
+                    transactionDao.insert(
+                        TransactionEntity(
+                            type = adjType,
+                            amount = preview.adjustmentAmount,
+                            currencyCode = account.currencyCode,
+                            accountId = account.id,
+                            categoryId = fallbackCategory?.id,
+                            note = cleanNote,
+                            transactionTimeMillis = System.currentTimeMillis(),
+                            source = TransactionSource.MANUAL
+                        )
+                    )
+                }
+            }
+            preview
+        }
+    }
 
     suspend fun getAllAccountsOnce(): List<AccountEntity> = accountDao.getAllOnce()
 

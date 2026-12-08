@@ -1,9 +1,11 @@
 package com.pocketbuddy.android.features.budgets
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,26 +15,30 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,16 +49,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.pocketbuddy.android.app.theme.LocalFinanceColors
 import com.pocketbuddy.android.components.CategoryBadge
+import com.pocketbuddy.android.components.CategoryIconGrid
 import com.pocketbuddy.android.components.FrogMood
+import com.pocketbuddy.android.components.LargeBalanceInputField
 import com.pocketbuddy.android.components.MonthSelectorBar
 import com.pocketbuddy.android.components.PocketCard
 import com.pocketbuddy.android.components.PocketFrogEmptyStateCard
 import com.pocketbuddy.android.components.PocketFrogMascot
+import com.pocketbuddy.android.domain.BudgetPacingCalculator
+import com.pocketbuddy.android.domain.BudgetPacingState
 import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
 import com.pocketbuddy.android.domain.SupportedCurrencies
@@ -60,8 +80,9 @@ import com.pocketbuddy.android.domain.model.BudgetProgress
 import com.pocketbuddy.android.domain.model.CategoryEntity
 import com.pocketbuddy.android.domain.model.TransactionType
 import java.time.YearMonth
+import kotlin.math.abs
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BudgetsScreen(
     selectedMonth: YearMonth,
@@ -78,12 +99,30 @@ fun BudgetsScreen(
         categories.filter { it.type == TransactionType.EXPENSE }
     }
     var showEditor by remember { mutableStateOf(false) }
+    var editingBudgetId by remember { mutableStateOf<Long?>(null) }
     var editingCategoryId by remember { mutableLongStateOf(0L) }
     var editingLimitText by remember { mutableStateOf("") }
 
     val totalLimit = budgets.sumOf { it.budget.limitAmount }
     val totalSpent = budgets.sumOf { it.spentAmount }
+    val pacing = remember(selectedMonth, totalLimit, totalSpent) {
+        BudgetPacingCalculator.compute(
+            selectedMonth = selectedMonth,
+            totalLimit = totalLimit,
+            totalSpent = totalSpent
+        )
+    }
     val financeColors = LocalFinanceColors.current
+
+    val openNewBudgetEditor: () -> Unit = {
+        val budgetedCatIds = budgets.map { it.category.id }.toSet()
+        val suggestedCategory = expenseCategories.firstOrNull { it.id !in budgetedCatIds }
+            ?: expenseCategories.firstOrNull()
+        editingBudgetId = null
+        editingCategoryId = suggestedCategory?.id ?: 0L
+        editingLimitText = ""
+        showEditor = true
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -98,119 +137,222 @@ fun BudgetsScreen(
             )
         }
 
-        item(key = "budget_overview") {
-            val hasOverBudget = budgets.any { it.isOverBudget } || (totalLimit > 0L && totalSpent > totalLimit)
-            val frogBudgetMood = when {
-                totalLimit <= 0L -> FrogMood.WELCOME
-                hasOverBudget -> FrogMood.BROKE
-                totalSpent < (totalLimit * 0.8f) -> FrogMood.HAPPY
-                else -> FrogMood.WELCOME
-            }
-            PocketCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        if (totalLimit > 0L) {
-                            PocketFrogMascot(
-                                mood = frogBudgetMood,
-                                size = 58.dp,
-                                showSparkles = false
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                        }
-                        Column {
-                            Text(
-                                text = "Tổng ngân sách đã đặt",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = CurrencyConverter.formatMoney(totalLimit, baseCurrency),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            editingCategoryId = expenseCategories.firstOrNull()?.id ?: 0L
-                            editingLimitText = ""
-                            showEditor = true
-                        }
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Đặt hạn mức")
-                    }
-                }
-
-                if (totalLimit > 0L) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    val overallRatio = (totalSpent.toFloat() / totalLimit.toFloat()).coerceIn(0f, 1f)
-                    val barColor = when {
-                        totalSpent > totalLimit -> financeColors.expense
-                        totalSpent >= (totalLimit * 0.8f) -> financeColors.warning
-                        else -> financeColors.income
-                    }
-                    LinearProgressIndicator(
-                        progress = { overallRatio },
-                        color = barColor,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(10.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Đã chi: ${CurrencyConverter.formatMoney(totalSpent, baseCurrency)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = if (totalSpent <= totalLimit) {
-                                "Còn lại: ${CurrencyConverter.formatMoney(totalLimit - totalSpent, baseCurrency)}"
-                            } else {
-                                "Vượt ${CurrencyConverter.formatMoney(totalSpent - totalLimit, baseCurrency)}"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = barColor
-                        )
-                    }
-                }
-            }
-        }
-
         if (budgets.isEmpty()) {
             item(key = "budget_empty") {
                 PocketFrogEmptyStateCard(
-                    title = "Chưa có ngân sách cho ${FormatUtils.formatYearMonth(selectedMonth)}",
-                    subtitle = "Đặt hạn mức cho Ăn uống, Cà phê hay Mua sắm để PocketBuddy nhắc bạn trước khi cháy ví!",
-                    mood = FrogMood.DETECTIVE
+                    title = if (pacing.isCurrentMonth) {
+                        "Chưa có ngân sách tháng này"
+                    } else {
+                        "Chưa có ngân sách ${FormatUtils.formatYearMonth(selectedMonth)}"
+                    },
+                    subtitle = "Đặt hạn mức theo danh mục để theo dõi chi tiêu mỗi ngày.",
+                    mood = FrogMood.DETECTIVE,
+                    action = {
+                        Button(
+                            onClick = openNewBudgetEditor,
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Tạo ngân sách", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 )
             }
         } else {
-            items(items = budgets, key = { "budget_${it.budget.id}" }) { progress ->
-                val barColor = when {
-                    progress.isOverBudget -> financeColors.expense
-                    progress.isWarning -> financeColors.warning
-                    else -> financeColors.income
+            item(key = "budget_overview") {
+                val hasAnyOver = budgets.any { it.isOverBudget } || pacing.state == BudgetPacingState.OVER_BUDGET
+                val frogBudgetMood = when {
+                    hasAnyOver -> FrogMood.BROKE
+                    pacing.state == BudgetPacingState.FAST_PACE -> FrogMood.WELCOME
+                    else -> FrogMood.HAPPY
                 }
+                val (statusLabel, barColor, badgeBg) = when (pacing.state) {
+                    BudgetPacingState.OVER_BUDGET -> Triple("Vượt ngân sách", financeColors.expense, financeColors.expenseContainer)
+                    BudgetPacingState.FAST_PACE -> Triple("Nhanh hơn tiến độ", financeColors.warning, financeColors.warningContainer)
+                    else -> Triple("Đúng tiến độ", financeColors.income, MaterialTheme.colorScheme.surface)
+                }
+
+                // Harmonized Sage Hero Card matching AccountsScreen 9.1/10 visual system
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PocketFrogMascot(
+                                mood = frogBudgetMood,
+                                size = 56.dp,
+                                showSparkles = false
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = if (pacing.remaining >= 0L) "Còn lại trong ngân sách" else "Đã vượt ngân sách",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = CurrencyConverter.formatMoney(abs(pacing.remaining), baseCurrency),
+                                    fontSize = 28.sp,
+                                    lineHeight = 34.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (pacing.remaining < 0L) financeColors.expense else MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(
+                                onClick = openNewBudgetEditor,
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Thêm", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Time-elapsed pacing progress bar with vertical "today" marker
+                        BudgetPacingBar(
+                            spentRatio = pacing.spentRatio,
+                            timeElapsedRatio = if (pacing.isCurrentMonth) pacing.timeElapsedRatio else null,
+                            barColor = barColor,
+                            trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                            markerColor = MaterialTheme.colorScheme.primary,
+                            barHeight = 10.dp
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Đã chi ${CurrencyConverter.formatMoney(totalSpent, baseCurrency)} / ${CurrencyConverter.formatMoney(totalLimit, baseCurrency)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = badgeBg
+                            ) {
+                                Text(
+                                    text = statusLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = barColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        if (pacing.isCurrentMonth) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Surface(
+                                        modifier = Modifier
+                                            .width(2.5.dp)
+                                            .height(11.dp),
+                                        shape = RoundedCornerShape(2.dp),
+                                        color = MaterialTheme.colorScheme.primary
+                                    ) {}
+                                    Text(
+                                        text = "Đã dùng ${(pacing.spentRatio * 100f).roundToInt()}% · qua ${(pacing.timeElapsedRatio * 100f).roundToInt()}% tháng",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                                    )
+                                }
+                                Text(
+                                    text = if (pacing.safeDailyAllowance > 0L) {
+                                        "Có thể chi ~${CurrencyConverter.formatMoney(pacing.safeDailyAllowance, baseCurrency)}/ngày"
+                                    } else {
+                                        "Đã hết hạn mức"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (pacing.safeDailyAllowance > 0L) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        financeColors.expense
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "budget_section_header") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Theo danh mục (${budgets.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Chạm thẻ để sửa",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            items(items = budgets, key = { "budget_${it.budget.id}" }) { progress ->
+                val (barColor, statusChipText, statusChipBg) = when {
+                    progress.isOverBudget -> Triple(financeColors.expense, "Vượt mức", financeColors.expenseContainer)
+                    progress.isWarning -> Triple(financeColors.warning, "Sắp chạm", financeColors.warningContainer)
+                    else -> Triple(financeColors.income, "Trong hạn mức", financeColors.incomeContainer)
+                }
+                val catDailyAllowance = if (pacing.isCurrentMonth && progress.remainingAmount > 0L && pacing.remainingDays > 0) {
+                    progress.remainingAmount / pacing.remainingDays
+                } else 0L
+
                 PocketCard(
                     onClick = {
+                        editingBudgetId = progress.budget.id
                         editingCategoryId = progress.category.id
                         editingLimitText = CurrencyConverter.formatMinorToEditableMajor(progress.budget.limitAmount, baseCurrency)
                         showEditor = true
@@ -222,156 +364,417 @@ fun BudgetsScreen(
                     ) {
                         CategoryBadge(
                             iconKey = progress.category.iconKey,
-                            colorHex = progress.category.colorHex
+                            colorHex = progress.category.colorHex,
+                            size = 40.dp
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = progress.category.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                if (progress.isWarning || progress.isOverBudget) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Icon(
-                                        imageVector = Icons.Rounded.Warning,
-                                        contentDescription = "Cảnh báo ngân sách",
-                                        tint = barColor,
-                                        modifier = Modifier.height(16.dp)
-                                    )
-                                }
-                            }
+                            Text(
+                                text = progress.category.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "${CurrencyConverter.formatMoney(progress.spentAmount, baseCurrency)} / ${CurrencyConverter.formatMoney(progress.budget.limitAmount, baseCurrency)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Text(
-                            text = "${progress.percentInt}%",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = barColor
-                        )
-                        IconButton(onClick = { onDeleteBudget(progress.budget.id) }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Delete,
-                                contentDescription = "Xóa ngân sách",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "${progress.percentInt}%",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = barColor
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = statusChipBg
+                            ) {
+                                Text(
+                                    text = statusChipText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = barColor,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
-                    LinearProgressIndicator(
-                        progress = { progress.clampedProgress },
-                        color = barColor,
+                    BudgetPacingBar(
+                        spentRatio = progress.ratio,
+                        timeElapsedRatio = if (pacing.isCurrentMonth) pacing.timeElapsedRatio else null,
+                        barColor = barColor,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                        markerColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                        barHeight = 8.dp
                     )
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = if (progress.isOverBudget) {
-                            "Đã vượt ngân sách ${CurrencyConverter.formatMoney(-progress.remainingAmount, baseCurrency)}"
-                        } else if (progress.isWarning) {
-                            "Sắp chạm hạn mức · còn ${CurrencyConverter.formatMoney(progress.remainingAmount, baseCurrency)}"
-                        } else {
-                            "Còn lại ${CurrencyConverter.formatMoney(progress.remainingAmount, baseCurrency)}"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = barColor
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (progress.isOverBudget) {
+                                "Vượt ${CurrencyConverter.formatMoney(-progress.remainingAmount, baseCurrency)}"
+                            } else {
+                                "Còn lại ${CurrencyConverter.formatMoney(progress.remainingAmount, baseCurrency)}"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = barColor
+                        )
+                        if (catDailyAllowance > 0L) {
+                            Text(
+                                text = "~${CurrencyConverter.formatMoney(catDailyAllowance, baseCurrency)}/ngày",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 
     if (showEditor) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val currInfo = SupportedCurrencies.of(baseCurrency)
-        val parsedLimit = CurrencyConverter.parseMajorInputToMinor(editingLimitText, baseCurrency) ?: 0L
-        ModalBottomSheet(
-            onDismissRequest = { showEditor = false },
-            sheetState = sheetState
+        BudgetEditorSheet(
+            selectedMonth = selectedMonth,
+            baseCurrency = baseCurrency,
+            expenseCategories = expenseCategories,
+            existingBudgetId = editingBudgetId,
+            initialCategoryId = editingCategoryId,
+            initialLimitText = editingLimitText,
+            onDismiss = { showEditor = false },
+            onSave = { catId, limitMinor ->
+                onSaveBudget(catId, limitMinor)
+                showEditor = false
+            },
+            onDelete = editingBudgetId?.let { id ->
+                {
+                    onDeleteBudget(id)
+                    showEditor = false
+                }
+            }
+        )
+    }
+}
+
+/**
+ * Clean progress bar with an optional vertical "today" calendar marker to visualize budget pacing.
+ */
+@Composable
+private fun BudgetPacingBar(
+    spentRatio: Float,
+    timeElapsedRatio: Float?,
+    barColor: Color,
+    trackColor: Color,
+    markerColor: Color,
+    barHeight: Dp,
+    modifier: Modifier = Modifier
+) {
+    val clampedSpent = spentRatio.coerceIn(0f, 1f)
+    val spentPct = (spentRatio * 100f).roundToInt()
+    val a11yState = if (timeElapsedRatio != null) {
+        "Đã chi $spentPct% hạn mức, đã qua ${(timeElapsedRatio * 100f).roundToInt()}% thời gian tháng"
+    } else {
+        "Đã chi $spentPct% hạn mức"
+    }
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(barHeight + 4.dp)
+            .semantics { stateDescription = a11yState }
+    ) {
+        val barH = barHeight.toPx()
+        val topOffset = (size.height - barH) / 2f
+        val corner = CornerRadius(barH / 2f, barH / 2f)
+
+        drawRoundRect(
+            color = trackColor,
+            topLeft = Offset(0f, topOffset),
+            size = Size(size.width, barH),
+            cornerRadius = corner
+        )
+        if (clampedSpent > 0f) {
+            val fillW = (size.width * clampedSpent).coerceAtLeast(barH)
+            drawRoundRect(
+                color = barColor,
+                topLeft = Offset(0f, topOffset),
+                size = Size(fillW.coerceAtMost(size.width), barH),
+                cornerRadius = corner
+            )
+        }
+        if (timeElapsedRatio != null && timeElapsedRatio in 0.03f..0.97f) {
+            val markerX = size.width * timeElapsedRatio
+            drawLine(
+                color = markerColor,
+                start = Offset(markerX, 0f),
+                end = Offset(markerX, size.height),
+                strokeWidth = 2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BudgetEditorSheet(
+    selectedMonth: YearMonth,
+    baseCurrency: String,
+    expenseCategories: List<CategoryEntity>,
+    existingBudgetId: Long?,
+    initialCategoryId: Long,
+    initialLimitText: String,
+    onDismiss: () -> Unit,
+    onSave: (categoryId: Long, limitAmountMinor: Long) -> Unit,
+    onDelete: (() -> Unit)?
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scrollState = rememberScrollState()
+    val currInfo = SupportedCurrencies.of(baseCurrency)
+
+    var selectedCategoryId by remember { mutableLongStateOf(initialCategoryId) }
+    var limitText by remember { mutableStateOf(initialLimitText) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    val parsedLimit = CurrencyConverter.parseMajorInputToMinor(limitText, baseCurrency) ?: 0L
+    val daysInMonth = selectedMonth.lengthOfMonth().coerceAtLeast(1)
+    val dailyEquivalent = if (parsedLimit > 0L) parsedLimit / daysInMonth else 0L
+    val canSave = selectedCategoryId > 0L && parsedLimit > 0L
+
+    val quickPresets = remember(baseCurrency) {
+        when (baseCurrency.uppercase()) {
+            "VND" -> listOf(500_000L to "500k", 1_000_000L to "1tr", 2_000_000L to "2tr", 5_000_000L to "5tr")
+            "JPY" -> listOf(10_000L to "¥10k", 20_000L to "¥20k", 50_000L to "¥50k", 100_000L to "¥100k")
+            else -> listOf(
+                5_000L to "${currInfo.symbol}50",
+                10_000L to "${currInfo.symbol}100",
+                25_000L to "${currInfo.symbol}250",
+                50_000L to "${currInfo.symbol}500"
+            )
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
         ) {
-            Column(
+            // Compact Sticky Header
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .navigationBarsPadding()
-                    .imePadding(),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(start = 20.dp, end = 10.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Đặt ngân sách · ${FormatUtils.formatYearMonth(selectedMonth)}",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Text(text = "Chọn danh mục chi tiêu", style = MaterialTheme.typography.labelLarge)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    expenseCategories.forEach { cat ->
-                        FilterChip(
-                            selected = editingCategoryId == cat.id,
-                            onClick = { editingCategoryId = cat.id },
-                            label = { Text(cat.name) }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (existingBudgetId == null) "Tạo ngân sách danh mục" else "Sửa ngân sách",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = FormatUtils.formatYearMonth(selectedMonth),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (existingBudgetId != null && onDelete != null) {
+                        IconButton(onClick = { showDeleteConfirm = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = "Xóa ngân sách",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Đóng",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
+            }
 
-                OutlinedTextField(
-                    value = editingLimitText,
-                    onValueChange = { raw ->
-                        editingLimitText = if (currInfo.decimalDigits > 0) {
-                            raw.filter { it.isDigit() || it == '.' || it == ',' }.take(14)
+            if (scrollState.canScrollBackward) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // 1. Limit amount with LargeBalanceInputField + Quick Presets
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Hạn mức cho danh mục",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    LargeBalanceInputField(
+                        value = limitText,
+                        onValueChange = { limitText = it },
+                        currencyCode = baseCurrency,
+                        placeholder = if (currInfo.decimalDigits > 0) "300" else "3.000.000",
+                        helperText = if (dailyEquivalent > 0L) {
+                            "Tương đương ~${CurrencyConverter.formatMoney(dailyEquivalent, baseCurrency)}/ngày trong $daysInMonth ngày"
                         } else {
-                            raw.filter { it.isDigit() }.take(12)
+                            "Nhập tổng số tiền tối đa bạn muốn chi trong tháng."
                         }
-                    },
-                    label = { Text("Hạn mức tháng (${currInfo.code})") },
-                    placeholder = { Text(if (currInfo.decimalDigits > 0) "VD: 300" else "VD: 3000000") },
-                    supportingText = {
-                        if (parsedLimit > 0L) Text(CurrencyConverter.formatMoney(parsedLimit, baseCurrency))
-                    },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = if (currInfo.decimalDigits > 0) KeyboardType.Decimal else KeyboardType.Number
-                    ),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { showEditor = false },
-                        modifier = Modifier.weight(1f).height(48.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Hủy")
-                    }
-                    Button(
-                        onClick = {
-                            if (editingCategoryId > 0L && parsedLimit > 0L) {
-                                onSaveBudget(editingCategoryId, parsedLimit)
-                                showEditor = false
+                        quickPresets.forEach { (minorVal, label) ->
+                            val isPresetSelected = parsedLimit == minorVal
+                            val shape = RoundedCornerShape(10.dp)
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(36.dp)
+                                    .clip(shape)
+                                    .clickable {
+                                        limitText = CurrencyConverter.formatMinorToEditableMajor(minorVal, baseCurrency)
+                                    },
+                                shape = shape,
+                                color = if (isPresetSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                },
+                                border = BorderStroke(
+                                    width = if (isPresetSelected) 1.5.dp else 1.dp,
+                                    color = if (isPresetSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                )
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isPresetSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isPresetSelected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        }
+                                    )
+                                }
                             }
-                        },
-                        enabled = editingCategoryId > 0L && parsedLimit > 0L,
-                        modifier = Modifier.weight(1.5f).height(48.dp)
-                    ) {
-                        Text("Lưu hạn mức")
+                        }
                     }
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+
+                // 2. 3-Column Visual Category Grid (reusing exact TransactionFormComponents grid!)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Chọn danh mục",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    CategoryIconGrid(
+                        categories = expenseCategories,
+                        selectedCategoryId = selectedCategoryId,
+                        onSelectCategory = { selectedCategoryId = it }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+
+            if (scrollState.canScrollForward) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+
+            // Sticky Single Primary Footer
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
+            ) {
+                val selectedCatName = expenseCategories.firstOrNull { it.id == selectedCategoryId }?.name
+                Button(
+                    onClick = {
+                        if (canSave) onSave(selectedCategoryId, parsedLimit)
+                    },
+                    enabled = canSave,
+                    shape = RoundedCornerShape(16.dp),
+                    border = if (!canSave) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                ) {
+                    Text(
+                        text = when {
+                            existingBudgetId != null -> "Cập nhật ngân sách"
+                            !selectedCatName.isNullOrBlank() -> "Lưu ngân sách $selectedCatName"
+                            else -> "Lưu hạn mức"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
+    }
+
+    if (showDeleteConfirm && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Xóa ngân sách này?") },
+            text = { Text("Hạn mức tháng của danh mục này sẽ được gỡ bỏ. Các giao dịch đã ghi vẫn được giữ nguyên.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete()
+                    }
+                ) {
+                    Text("Xóa", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Hủy")
+                }
+            }
+        )
     }
 }

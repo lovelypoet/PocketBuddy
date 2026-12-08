@@ -406,7 +406,8 @@ fun PocketBuddyAppUi(
                         baseCurrency = baseCurrency,
                         exchangeRatesToVnd = exchangeRatesToVnd,
                         onSaveAccount = viewModel::saveAccount,
-                        onArchiveAccount = viewModel::archiveAccount
+                        onArchiveAccount = viewModel::archiveAccount,
+                        onReconcileAccount = viewModel::reconcileAccountBalance
                     )
                 }
 

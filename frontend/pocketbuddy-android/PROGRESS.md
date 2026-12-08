@@ -2,7 +2,7 @@
 
 > Cập nhật liên tục sau mỗi milestone hoặc mỗi lần phát hiện/sửa bug.
 > **Cập nhật gần nhất:** 2026-12-08
-> **Nhánh hiện tại:** `feat/android-transaction-editor-v2` (tách từ `feat/android-pocketfrog-splash`)
+> **Nhánh hiện tại:** `feat/android-budgets-reconcile` (tách từ `feat/android-transaction-editor-v2`)
 
 ---
 
@@ -10,8 +10,8 @@
 
 | Phase (theo PM Excel) | Tiến độ hiện tại | Trạng thái |
 | :--- | :--- | :---: |
-| **Phase 1 — Coding** | Hoàn thiện Room v2 đa tiền tệ (`VND/EUR/USD/GBP/JPY`), Onboarding MVP 5 bước đồng nhất tone sáng (Codex **9,0/10**), Linh vật PocketFrog + Splash 60fps + Adaptive Icon, Ví & Thêm ví mới (Codex **9,1/10**), **Màn Thêm giao dịch v2 tích hợp Bàn phím máy tính 5×4 + Lưới danh mục 3 cột + Chuyển ví đa tiền tệ (`C-22`, Codex 8,8/10)**, 5 tab + Hộp thư 14 mẫu VN/Quốc tế (đã vá mẫu thật BNP Paribas). Còn lại: Nâng cấp Ngân sách & Đối soát ví (`C-23`), Dark Mode & Font scale (`C-25`), CI GitHub Actions (`C-04`), Code Review Gate (`C-31→C-37`). | `Đang thực hiện (~90%)` |
-| **Phase 2 — Testing & UAT** | Đã có **30/30 unit tests pass** (`QuickAdd: 9`, `BankParser: 8`, `Calculator: 5`, `FormatUtils: 4`, `CurrencyConverter: 4`, 0 compiler warnings) + chạy thật trên HONOR VKJ-NX9 + kiểm duyệt visual đa vòng trên Pixel 7 Emulator bằng Codex CLI. Chưa chạy Coverage ≥ 70%, Room integration test, UAT. | `Mới bắt đầu (~30%)` |
+| **Phase 1 — Coding** | Hoàn thiện toàn bộ nhóm màn hình cốt lõi & Smart Experience (`README.md` `UC-01` → `UC-10` + `Reconciliation`): Room v2 đa tiền tệ, Onboarding 5 bước (Codex **9,0/10**), PocketFrog + Splash 60fps + Icon, Ví & Đối soát số dư (Codex **9,1/10**), Ngân sách v2 có vạch mốc tiến độ ngày (Codex **9,0/10**), Thêm giao dịch v2 + Máy tính 5×4 (Codex **8,8/10**), Hộp thư 14 ngân hàng. Còn lại: Nâng cấp UI Quản lý Danh mục (`UC-09`) + Hộp thư (`UC-08`) + Xác nhận Restore (`UC-10`), Dark Mode/Font scale (`C-25`), CI GitHub Actions (`C-04`), Code Review Gate (`C-31→C-37`). | `Đang thực hiện (~94%)` |
+| **Phase 2 — Testing & UAT** | Đã có **36/36 unit tests pass** (`QuickAdd: 9`, `BankParser: 8`, `FinanceCalculators: 6`, `Calculator: 5`, `FormatUtils: 4`, `CurrencyConverter: 4`, 0 compiler warnings) + chạy thật trên HONOR VKJ-NX9 + kiểm duyệt visual qua Codex CLI trên Pixel 7 Emulator. Chưa chạy Coverage ≥ 70%, Room integration test, UAT. | `Đang tiến hành (~35%)` |
 | **Phase 3 — Launch** | Chờ hoàn tất Phase 1 & 2. | `Chưa bắt đầu (0%)` |
 
 ---
@@ -63,7 +63,20 @@
 - **Nâng cấp `TransactionEditorSheet.kt`:** Sticky Header gọn (đưa đóng lên góc trên phải, giải phóng ~64dp không gian form), Sticky Footer 1 nút hành động chính, tích hợp **Material 3 `DatePickerDialog`**, và thẻ **Số tiền nhận chéo tiền tệ** tách bạch rõ chế độ **`Ước tính`** (kèm tỷ giá tham khảo `1 EUR ≈ 27.500đ`) vs **`Đã nhập thủ công`**.
 - **Nâng cấp `TransactionsScreen.kt` & `TransactionRow`:** Thanh tìm kiếm nền trắng, bộ lọc pill gọn, thẻ trống **PocketFrog Detective** (ẩn FAB trùng lặp khi trống), tiêu đề ngày ghi rõ nhãn `Chi/Thu` + đơn vị tiền tệ, dòng chuyển ví chéo tiền tệ căn thẳng cột phải (`500.000đ` / `→ €18,18`) không cắt tên ví.
 - **Kiểm duyệt độc lập Codex CLI Judge (3 vòng trên Android 15 Emulator):** **8,4/10 → 8,7/10 → 8,8/10** (riêng màn Trống đạt **9,0/10** và Chuyển ví là màn mạnh nhất bộ).
-- **Unit Tests & Build:** **30/30 passed** (`QuickAdd: 9`, `BankParser: 8`, `Calculator: 5`, `FormatUtils: 4`, `CurrencyConverter: 4`), 0 lỗi, **0 cảnh báo compiler**.
+- **Unit Tests & Build:** **30/30 passed** (`QuickAdd: 9`, `BankParser: 8`, `Calculator: 5`, `FormatUtils: 4`, `CurrencyConverter: 4`), 0 lỗi, **0 cảnh báo compiler**. Đã commit (`f11ea3e`) & push lên `origin/feat/android-transaction-editor-v2`.
+
+### 2026-12-08 — Milestone 6: Đối soát số dư ví (`US-18`) & Nâng cấp Ngân sách v2 có Tiến độ thời gian (`feat/android-budgets-reconcile`)
+- **Động cơ tính toán (`domain/FinanceCalculators.kt` + 6 unit tests):** `WalletReconciliationCalculator` (tính chênh lệch dương/âm & hỗ trợ dư nợ thẻ tín dụng) và `BudgetPacingCalculator` (tính tiến độ chi so với tỷ lệ ngày đã trôi qua trong tháng, phân loại `ON_TRACK`/`FAST_PACE`/`OVER_BUDGET` và mức chi mỗi ngày còn lại).
+- **Tính năng Đối soát số dư ví (`features/accounts/ReconcileWalletSheet.kt` + `PocketBuddyRepository.reconcileAccountBalance`):**
+  - Thêm nút **`Đối soát`** cân đối (`44dp`) ngay bên cạnh **`+ Thêm ví`** trên thẻ Tổng tài sản của `AccountsScreen` (và lối tắt nhanh trong sheet Sửa ví).
+  - Giao dịch atomic Room SQLite với 2 lựa chọn kế toán minh bạch: **Tạo giao dịch điều chỉnh** (ghi Thu/Chi vào mục *Chi tiêu khác / Thu nhập khác*) hoặc **Cập nhật số dư ban đầu** (không tính vào Thu/Chi tháng này), kèm dòng tóm tắt hậu quả và nút CTA theo ngữ cảnh (`Điều chỉnh về 1.350.000đ`).
+- **Tự động tách dấu chấm hàng nghìn khi nhập tiền (`ThousandGroupedVisualTransformation` trong `LargeBalanceInputField`):** Hiển thị ngay `1.350.000` / `2.000.000` an toàn con trỏ trên toàn bộ màn Ví, Đối soát và Ngân sách.
+- **Nâng cấp Màn Ngân sách (`BudgetsScreen.kt` v2):**
+  - Thẻ Hero Sage `Còn lại trong ngân sách` gắn PocketFrog theo trạng thái + thanh **`BudgetPacingBar`** có vạch mốc ngày hiện tại (`Đã dùng 45% · qua 26% tháng`) + mức có thể chi mỗi ngày (`Có thể chi ~68.750đ/ngày`).
+  - Sửa làm tròn phần trăm `BudgetProgress.percentInt` sang `roundToInt()` (`22,5% → 23%`); bỏ nút thùng rác dễ bấm nhầm trên thẻ danh mục và đưa vào `BudgetEditorSheet` kèm `AlertDialog` xác nhận.
+  - Sheet `Tạo ngân sách danh mục` v2 nền trắng `#FFFFFF` dùng `LargeBalanceInputField`, preset nhanh (`500k/1tr/2tr/5tr`), lưới danh mục 3 cột và nút lưu theo tên danh mục.
+- **Kiểm duyệt độc lập Codex CLI Judge (2 vòng trên Android 15 Emulator):** **8,8/10 → 9,0/10** (`Ví + Đối soát: 9,1/10`, `Ngân sách trống: 9,1/10`, `Ngân sách tiến độ: 9,0/10`).
+- **Unit Tests & Build:** **36/36 passed**, 0 lỗi, **0 cảnh báo compiler**.
 
 ---
 
@@ -80,9 +93,9 @@
 ---
 
 ## 4. Bước tiếp theo ngay bây giờ (Next Actions)
-1. **Commit & Push nhánh `feat/android-transaction-editor-v2`** (sau khi người dùng duyệt).
-2. **Sprint tiếp theo:**
-   - `C-23`: Nâng cấp màn **Ngân sách (`BudgetsScreen`)** (tốc độ chi theo ngày trong tháng + ô nhập `LargeBalanceInputField`) & thêm **Đối soát số dư ví (Reconcile)** (`US-18`).
-   - `C-25`: Kiểm tra toàn diện **Dark Mode + Font scale 150%–200%** & cho phép sửa Tên/Ngày chu kỳ trong `SettingsScreen`.
-   - `C-04`: Thêm workflow **GitHub Actions Android CI** tự động build & chạy unit test mỗi lần push PR.
-   - `C-31 → C-37`: Chạy trọn bộ **7 cổng Code Review Checklist** & `lintDebug` trước khi chuyển sang **Phase 2: Testing & UAT**.
+1. **Commit & Push nhánh `feat/android-budgets-reconcile`** (sau khi người dùng duyệt).
+2. **Gói 2 (Chốt đồng bộ 100% UI/UX Phase 1 theo `README.md`):**
+   - `UC-09`: Nâng cấp **Quản lý danh mục** (hỗ trợ đủ Thêm · Sửa tên/icon/màu · Xóa trên nền trắng `#FFFFFF`).
+   - `UC-08`: Nâng cấp sheet duyệt trong **Hộp thư ngân hàng** (dùng `AccountDropdownSelector`, `TransferWalletPairCard`, `CategoryIconGrid`).
+   - `UC-10`: Thêm **Hộp thoại xác nhận trước khi Khôi phục JSON**, mục sửa **Tên hiển thị & Ngày chu kỳ**, và đồng bộ nền trắng sheet Tỷ giá trong `SettingsScreen`.
+3. **Final Quality Gate:** Dark Mode + Font scale 150% (`C-25`), GitHub Actions Android CI (`C-04`), và 7 cổng Code Review (`C-31 → C-37`).
