@@ -16,6 +16,7 @@ data class QuickAddParseResult(
     val rawInput: String,
     val type: TransactionType,
     val amount: Long?,
+    val currencyCode: String = "VND",
     val note: String,
     val suggestedCategory: CategoryEntity?,
     val suggestedAccount: AccountEntity?,
@@ -160,6 +161,11 @@ object VietnameseQuickAddParser {
         "vietcombank" to listOf("vcb", "vietcombank"),
         "techcombank" to listOf("tcb", "techcombank", "techcom"),
         "mb bank" to listOf("mbbank", "mb bank", "mb"),
+        "mb" to listOf("mbbank", "mb bank", "mb"),
+        "shb" to listOf("shb", "shb bank"),
+        "bnp paribas" to listOf("bnp", "bnp paribas", "paribas"),
+        "revolut" to listOf("revolut"),
+        "wise" to listOf("wise"),
         "bidv" to listOf("bidv"),
         "vietinbank" to listOf("vietinbank", "vietin", "ipay"),
         "acb" to listOf("acb"),
@@ -168,6 +174,16 @@ object VietnameseQuickAddParser {
         "momo" to listOf("momo"),
         "zalopay" to listOf("zalopay", "zalo pay"),
         "tien mat" to listOf("tien mat", "cash", "vi tien mat")
+    )
+
+    // Matches foreign currency amounts like "4.5€", "€12,50", "12.5 eur", "25 euro", "$15.20", "20 usd", "£10"
+    private val foreignPrefixRegex = Regex(
+        pattern = """(?<![a-z0-9/])([+-]?)\s*(€|\$|£|¥)\s*(\d+(?:[.,]\d{1,2})?)(?![a-z0-9/])""",
+        option = RegexOption.IGNORE_CASE
+    )
+    private val foreignSuffixRegex = Regex(
+        pattern = """(?<![a-z0-9/])([+-]?)\s*(\d+(?:[.,]\d{1,2})?)\s*(€|eur|euro|\$|usd|£|gbp|¥|jpy)(?![a-z0-9/])""",
+        option = RegexOption.IGNORE_CASE
     )
 
     // Matches Vietnamese amounts with explicit units (supports "1tr2", "1.5tr", "2 triệu rưỡi", "45k", "45k5", "150.000đ", "350 cành")
@@ -214,8 +230,8 @@ object VietnameseQuickAddParser {
         // 1. Extract date/time first and strip it from text used for amount scanning
         val (resolvedDateTime, dateLabel, textWithoutDate) = extractDate(trimmed, now)
 
-        // 2. Extract amount(s) — supports summing multiple amounts separated by "+" or in same line
-        val (totalAmount, explicitSign, textWithoutAmount) = extractAmount(textWithoutDate)
+        // 2. Extract amount(s) — checks foreign currencies (€, EUR, $, USD, £, ¥) first, then Vietnamese VND units
+        val (totalAmount, detectedCurrency, explicitSign, textWithoutAmount) = extractAmountWithCurrency(textWithoutDate)
 
         val normalizedFull = FormatUtils.normalizeVietnamese(trimmed)
         val normalizedRemainder = FormatUtils.normalizeVietnamese(textWithoutAmount)
@@ -232,7 +248,10 @@ object VietnameseQuickAddParser {
             else -> TransactionType.EXPENSE
         }
 
-        val suggestedAccount = matchedAccounts.firstOrNull() ?: accounts.firstOrNull()
+        val suggestedAccount = matchedAccounts.firstOrNull()
+            ?: accounts.firstOrNull { it.currencyCode.equals(detectedCurrency, ignoreCase = true) }
+            ?: accounts.firstOrNull()
+        val resolvedCurrency = detectedCurrency ?: suggestedAccount?.currencyCode ?: "VND"
         val suggestedToAccount = if (detectedType == TransactionType.TRANSFER) {
             matchedAccounts.getOrNull(1) ?: accounts.firstOrNull { it.id != suggestedAccount?.id }
         } else {
@@ -259,6 +278,7 @@ object VietnameseQuickAddParser {
             rawInput = input,
             type = detectedType,
             amount = totalAmount,
+            currencyCode = resolvedCurrency,
             note = cleanNote,
             suggestedCategory = suggestedCategory,
             suggestedAccount = suggestedAccount,
@@ -380,6 +400,61 @@ object VietnameseQuickAddParser {
         }
 
         return Triple(dateTime, label, remaining)
+    }
+
+    private data class AmountExtraction(
+        val amountMinor: Long?,
+        val currencyCode: String?,
+        val sign: Char?,
+        val cleanedText: String
+    )
+
+    private fun extractAmountWithCurrency(text: String): AmountExtraction {
+        val foreignPrefixMatches = foreignPrefixRegex.findAll(text).toList()
+        val foreignSuffixMatches = foreignSuffixRegex.findAll(text).toList()
+        if (foreignPrefixMatches.isNotEmpty() || foreignSuffixMatches.isNotEmpty()) {
+            val allForeign = buildList {
+                foreignPrefixMatches.forEach { m ->
+                    add(Triple(m.range, m.groupValues[1], m.groupValues[2] to m.groupValues[3]))
+                }
+                foreignSuffixMatches.forEach { m ->
+                    if (foreignPrefixMatches.none { pm -> pm.range.first <= m.range.last && m.range.first <= pm.range.last }) {
+                        add(Triple(m.range, m.groupValues[1], m.groupValues[3] to m.groupValues[2]))
+                    }
+                }
+            }.sortedBy { it.first.first }
+
+            var sumMinor = 0L
+            var firstSign: Char? = null
+            var detectedCode = "EUR"
+            var cleaned = text
+
+            for ((_, signStr, symAndNum) in allForeign) {
+                if (firstSign == null && signStr.isNotEmpty()) firstSign = signStr[0]
+                val (sym, numStr) = symAndNum
+                val code = mapCurrencySymbolToCode(sym)
+                detectedCode = code
+                val factor = if (code == "JPY") 1.0 else 100.0
+                val major = numStr.replace(',', '.').toDoubleOrNull() ?: 0.0
+                sumMinor += (major * factor).roundToLong()
+            }
+            for ((range, _, _) in allForeign.asReversed()) {
+                cleaned = cleaned.removeRange(range)
+            }
+            cleaned = cleaned.replace(Regex("\\s*\\+\\s*"), " ").trim()
+            return AmountExtraction(sumMinor.takeIf { it > 0L }, detectedCode, firstSign, cleaned)
+        }
+
+        val (vndAmount, sign, cleaned) = extractAmount(text)
+        return AmountExtraction(vndAmount, if (vndAmount != null) "VND" else null, sign, cleaned)
+    }
+
+    private fun mapCurrencySymbolToCode(token: String): String = when (token.lowercase()) {
+        "€", "eur", "euro" -> "EUR"
+        "$", "usd" -> "USD"
+        "£", "gbp" -> "GBP"
+        "¥", "jpy" -> "JPY"
+        else -> "VND"
     }
 
     private fun extractAmount(text: String): Triple<Long?, Char?, String> {

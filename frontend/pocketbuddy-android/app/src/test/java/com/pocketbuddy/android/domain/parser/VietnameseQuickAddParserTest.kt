@@ -17,9 +17,14 @@ import java.time.ZoneId
 
 class VietnameseQuickAddParserTest {
 
-    private val accounts: List<AccountEntity> = SeedData.defaultAccounts.mapIndexed { idx, acc ->
-        acc.copy(id = (idx + 1).toLong())
-    }
+    private val accounts: List<AccountEntity> = listOf(
+        AccountEntity(id = 1, name = "Tiền mặt", type = AccountType.CASH, currencyCode = "VND"),
+        AccountEntity(id = 2, name = "Vietcombank", type = AccountType.BANK, currencyCode = "VND"),
+        AccountEntity(id = 3, name = "SHB", type = AccountType.BANK, currencyCode = "VND"),
+        AccountEntity(id = 4, name = "MB Bank", type = AccountType.BANK, currencyCode = "VND"),
+        AccountEntity(id = 5, name = "MoMo", type = AccountType.E_WALLET, currencyCode = "VND"),
+        AccountEntity(id = 6, name = "BNP Paribas", type = AccountType.BANK, currencyCode = "EUR")
+    )
 
     private val categories: List<CategoryEntity> = SeedData.defaultCategories.mapIndexed { idx, cat ->
         cat.copy(id = (idx + 1).toLong())
@@ -165,5 +170,32 @@ class VietnameseQuickAddParserTest {
         )
 
         assertEquals("Giải trí", result.suggestedCategory?.name)
+    }
+
+    @Test
+    fun `parses Euro amounts and auto-matches EUR wallet like BNP Paribas`() {
+        val cafe = VietnameseQuickAddParser.parse(
+            input = "cafe 4.5€ bnp",
+            categories = categories,
+            accounts = accounts,
+            now = fixedNow,
+            zoneId = zone
+        )
+        assertEquals(450L, cafe.amount)
+        assertEquals("EUR", cafe.currencyCode)
+        assertEquals("BNP Paribas", cafe.suggestedAccount?.name)
+        assertEquals("Cà phê & Đồ uống", cafe.suggestedCategory?.name)
+
+        val grocery = VietnameseQuickAddParser.parse(
+            input = "siêu thị 12,5 eur",
+            categories = categories,
+            accounts = accounts,
+            now = fixedNow,
+            zoneId = zone
+        )
+        assertEquals(1_250L, grocery.amount)
+        assertEquals("EUR", grocery.currencyCode)
+        assertEquals("BNP Paribas", grocery.suggestedAccount?.name)
+        assertEquals("Mua sắm", grocery.suggestedCategory?.name)
     }
 }

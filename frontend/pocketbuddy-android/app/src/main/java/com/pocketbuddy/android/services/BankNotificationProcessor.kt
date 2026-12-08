@@ -1,5 +1,6 @@
 package com.pocketbuddy.android.services
 
+import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
 import com.pocketbuddy.android.domain.model.PendingNotificationEntity
 import com.pocketbuddy.android.domain.parser.BankParseResult
@@ -60,9 +61,10 @@ class BankNotificationProcessor(
                 val matchedAccount = repository.findAccountByLinkedPackage(packageName)
                     ?: accounts.firstOrNull {
                         FormatUtils.normalizeVietnamese(it.name).contains(
-                            FormatUtils.normalizeVietnamese(parseResult.bankName)
+                            FormatUtils.normalizeVietnamese(parseResult.bankName.substringBefore(" ("))
                         )
                     }
+                    ?: accounts.firstOrNull { it.currencyCode == parseResult.currencyCode }
                     ?: accounts.firstOrNull()
 
                 val suggestedCategory = VietnameseQuickAddParser.predictCategory(
@@ -80,6 +82,7 @@ class BankNotificationProcessor(
                     dedupHash = parseResult.dedupHash,
                     parsedType = parseResult.type,
                     parsedAmount = parseResult.amount,
+                    currencyCode = parseResult.currencyCode,
                     parsedMerchant = parseResult.merchantOrNote,
                     suggestedCategoryId = suggestedCategory?.id,
                     suggestedAccountId = matchedAccount?.id,
@@ -88,10 +91,11 @@ class BankNotificationProcessor(
 
                 val inserted = repository.enqueuePendingNotificationIfUnique(entity)
                 val sign = if (parseResult.type.name == "INCOME") "+" else "-"
+                val formattedAmt = CurrencyConverter.formatMoney(parseResult.amount, parseResult.currencyCode)
                 val summary = if (inserted) {
-                    "Đã đưa vào Hộp thư: $sign${FormatUtils.formatVnd(parseResult.amount)} (${parseResult.bankName})"
+                    "Đã đưa vào Hộp thư: $sign$formattedAmt (${parseResult.bankName})"
                 } else {
-                    "Trùng lặp (đã bỏ qua): $sign${FormatUtils.formatVnd(parseResult.amount)} (${parseResult.bankName})"
+                    "Trùng lặp (đã bỏ qua): $sign$formattedAmt (${parseResult.bankName})"
                 }
 
                 if (recordDebugLog) {

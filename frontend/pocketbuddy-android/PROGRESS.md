@@ -1,0 +1,65 @@
+# PROGRESS — PocketBuddy Android Journal & Bug Tracker
+
+> Cập nhật liên tục sau mỗi milestone hoặc mỗi lần phát hiện/sửa bug.
+> **Cập nhật gần nhất:** 2026-12-07
+> **Nhánh hiện tại:** `feat/android-overall-screen` (tách từ `feat/android-app`)
+
+---
+
+## 1. Tóm tắt trạng thái tổng thể
+
+| Phase (theo PM Excel) | Tiến độ hiện tại | Trạng thái |
+| :--- | :--- | :---: |
+| **Phase 1 — Coding** | Hoàn thiện Room v2 đa tiền tệ (`VND/EUR/USD/GBP/JPY`), Onboarding Wizard 3 bước, Ví & Thêm ví mới chuẩn 5 nâng cấp UI/UX (đã qua **Codex CLI UI Judge 2 vòng đạt 9,1/10**), 5 tab (`Hôm nay · Tổng quan · Giao dịch · Ngân sách · Ví`) + Hộp thư 14 mẫu VN/Quốc tế + Cài đặt tỷ giá offline. Còn lại: Bàn phím máy tính tài chính, Đối soát ví, CI GitHub Actions, Code Review Gate. | `Đang thực hiện (~85%)` |
+| **Phase 2 — Testing & UAT** | Đã có **22/22 unit tests pass** (`QuickAdd: 9`, `BankParser: 6`, `FormatUtils: 4`, `CurrencyConverter: 3`, 0 compiler warnings) + chạy thật trên HONOR VKJ-NX9 + kiểm duyệt visual 2 vòng trên Pixel 7 Emulator bằng Codex CLI. Chưa chạy Coverage ≥ 70%, Room integration test, UAT. | `Mới bắt đầu (~24%)` |
+| **Phase 3 — Launch** | Chờ hoàn tất Phase 1 & 2. | `Chưa bắt đầu (0%)` |
+
+---
+
+## 2. Nhật ký hoàn thành (Milestones)
+
+### 2026-12-07 — Milestone 1: Khởi tạo kiến trúc & MVP v1 (`feat/android-app` · commit `840e6a5`)
+- Clone repo `lovelypoet/PocketBuddy` về `D:\B3-ICT\Self project\PocketBuddy`, tách nhánh `feat/android-app`, cấu hình Git đa tài khoản (`phambao0508` riêng repo này, giữ nguyên `asc-phambao0508`).
+- Cài đặt JDK 17 + Android SDK 35 + Emulator `PocketBuddy_Pixel` toàn bộ trên ổ D (`D:\Android\`).
+- Xây dựng hoàn chỉnh tầng Room SQLite (8 bảng + Seed 5 ví & 15 danh mục VN), `VietnameseQuickAddParser`, `VietnameseBankNotificationParser` (10 ngân hàng/ví VN), `BankNotificationListenerService`, `BackupService` (JSON SAF).
+- Cài đặt thành công & chạy thực tế trên điện thoại thật **HONOR VKJ-NX9 (Android 17)** không crash.
+- Tạo bộ tài liệu `docs/architecture/android-app.md` và `docs/product/user-stories-and-flows.md` (5 sơ đồ Mermaid + 21 User Stories).
+- Đã push nhánh `feat/android-app` lên `origin`.
+
+### 2026-12-07 — Milestone 2: Tách màn Hôm nay (Home) & Tổng quan (Overall) (`feat/android-overall-screen` · chưa commit)
+- Tách kiến trúc điều hướng chuẩn 5 tab: **`Hôm nay · Tổng quan · Giao dịch · Ngân sách · Ví`**, đưa **Hộp thư ngân hàng** lên nút **Chuông có badge đỏ** góc trên TopAppBar.
+- **Màn `Hôm nay` (`HomeScreen.kt`):** Trạng thái thu/chi hôm nay, tổng số dư ví, **thanh hạn mức chi tiêu mục tiêu/ngày** (tính từ ngân sách tháng chia số ngày còn lại), thanh nhập nhanh tối giản 1 dòng (không chip từ gợi ý), danh sách giao dịch hôm nay truy vấn trực tiếp từ SQLite.
+- **Màn `Tổng quan` (`OverallScreen.kt`):** Chuyển nhanh `[ Theo tuần | Theo tháng ]`, thẻ Dòng tiền ròng, **Lịch dòng tiền 7 cột (`T2–CN`)** (bấm vào từng ngày query SQLite ra chi tiết ngày + nút `+ Thêm` đúng ngày), **Biểu đồ cột 7 ngày Tuần**, **Biểu đồ Donut** chạm lọc thẳng sang Tab Giao dịch.
+- **Unit Tests:** **18/18 passed** (`FormatUtilsTest: 4`, `VietnameseBankNotificationParserTest: 6`, `VietnameseQuickAddParserTest: 8`), 0 lỗi, 0 warning deprecation.
+- **Visual QA:** Chụp và đối chiếu trực tiếp ảnh thực tế trên `PocketBuddy_Pixel` cho cả `Hôm nay` và `Tổng quan` (Tháng / Calendar / Tuần 7 cột).
+- **Hệ thống ghi nhớ & PM Tracking:** Tạo đủ 6 file (`PRD.md`, `ARCHITECTURE.md`, `DESIGN.md`, `RULES.md`, `TASKS.md`, `PROGRESS.md`) đối chiếu 1-1 với `PM - WEBSITE TẠO MỌI TEMPLATE.xlsx`.
+
+### 2026-12-07 — Milestone 3: Đa tiền tệ, Onboarding 3 bước & Nâng cấp UI Ví qua vòng chấm Codex CLI Judge (`feat/android-overall-screen` · chưa commit)
+- **Đa tiền tệ Room DB v2 (`MIGRATION_1_2`):** Hỗ trợ `VND`, `EUR`, `USD`, `GBP`, `JPY` với tỷ giá offline tùy chỉnh, chuyển khoản chéo tiền tệ, seed sạch chỉ 1 ví `Tiền mặt` mặc định, bổ sung mẫu parser `SHB`, `BNP Paribas`, `Revolut`, `Wise` (tổng 14 nguồn).
+- **Onboarding Wizard 3 bước (`OnboardingScreen.kt`):** Chọn tiền tệ chính → Tự tạo các ví đa tiền tệ → Tùy chọn bật đọc thông báo minh bạch (mặc định tắt).
+- **5 Nâng cấp UI/UX nhóm màn `Ví & Tài khoản`, `Thêm ví mới` và `Onboarding` + Vòng lặp Builder (Antigravity) ↔ Judge (Codex CLI `codex exec -s read-only -i ...`):**
+  - *Vòng 1 (Codex chấm **8,7/10**):* Chuyển Loại ví sang lưới `WalletTypeGrid2x2` có icon & dấu tích; chuyển Tiền tệ sang `CurrencyDropdownField`; tăng cỡ chữ số dư (`32sp` Tổng tài sản, `24sp` ô nhập, `18sp` từng ví); đồng nhất hệ xanh (`#1F4E3D / #E4F2EB / #F5F8F6 / #FFFFFF`); ẩn/lọc tùy chọn đọc thông báo theo từng loại ví.
+  - *Vòng 2 (Codex chấm **9,1/10 — Đủ tiêu chuẩn ship production**):* Cố định Sticky Header & Sticky CTA Footer khi cuộn + Sticky `Bước 2/3` Onboarding; tách công tắc `Switch` Bật/Tắt riêng với lưới pill ngân hàng gọn; thêm nhãn `"Theo tiền tệ:"` và ẩn nhóm tiền `0`; thêm nhãn `"Để trống = 0"` cho ô Số dư ban đầu; đổi Snackbar sang màu xanh Forest thương hiệu và tăng tương phản nút disabled + viền nút trong Onboarding.
+- **Unit Tests & Build:** **22/22 passed**, 0 lỗi, **0 cảnh báo compiler** (đã dọn sạch 3 warning tại `TransactionEditorSheet.kt`).
+
+---
+
+## 3. Bug Tracker (Đồng bộ mẫu Sheet `Bug Tracker`)
+
+| Bug # | Ngày phát hiện | Mô tả Bug | Màn hình / Feature | Mức độ | Trạng thái | Cách sửa / Ghi chú |
+| :---: | :---: | :--- | :--- | :---: | :---: | :--- |
+| **BUG-001** | 2026-12-07 | Thông báo Techcombank (`"Thông báo biến động số dư\n- 65,000 VND"`) bị bỏ qua do `balanceSegmentRegex` dùng `\s*` ăn xuyên qua dấu xuống dòng `\n` sau chữ `"số dư"` ở tiêu đề. | `VietnameseBankNotificationParser` | **Critical** | **Fixed** | Đổi `\s*` thành horizontal whitespace `[ \t]*`; verified bằng unit test 10/10 ngân hàng pass. |
+| **BUG-002** | 2026-12-07 | Thanh Bottom Navigation Bar bị ám nền màu tím nhạt mặc định của Material 3 (`surfaceContainer`), lệch tông bảng màu Cream/Sage/Forest. | `PocketBuddyAppUi` | **Minor** | **Fixed** | Ép `containerColor = MaterialTheme.colorScheme.surface`, `tonalElevation = 0.dp` + `HorizontalDivider`; đã kiểm chứng qua screenshot. |
+| **BUG-003** | 2026-12-07 | Dòng số ngày (`7..13`) phía dưới các cột `T2..CN` trong biểu đồ Tuần bị cắt nhẹ ở mép dưới do chiều cao khung cố định `148dp`. | `WeeklySpendingBarChart` | **Major** | **Fixed** | Tăng chiều cao khung lên `172dp`; đã chụp ảnh `ov_week_fixed.png` xác nhận hiển thị đủ 100%. |
+| **BUG-004** | 2026-12-07 | Máy ảo Android Emulator trên Windows/AMD Radeon báo `UpdateLayeredWindowIndirect failed` và `adb: device offline` sau khi khôi phục snapshot từ lần chạy ẩn `-no-window`. | Môi trường Emulator (`D:\Android\`) | **Major** | **Fixed** | Tắt `showDeviceFrame = no`, bật `hw.gpu.enabled = yes` (`angle_indirect`), xóa snapshot lệch, quy định bắt buộc dùng `-no-snapshot` khi chạy headless QA (đã ghi vào `RULES.md`). |
+| **BUG-005** | 2026-12-07 | Chưa có hộp thoại xác nhận trước khi xóa giao dịch trong `TransactionEditorSheet` (chạm nhầm biểu tượng thùng rác sẽ xóa ngay). | `TransactionEditorSheet` | **Minor** | **Fixed** | Đã thêm `AlertDialog` xác nhận xóa rõ ràng trước khi gọi `onDelete`. |
+
+---
+
+## 4. Bước tiếp theo ngay bây giờ (Next Actions)
+1. **Review & Commit/Push nhánh `feat/android-overall-screen`** sau khi người dùng mở máy ảo xem lại màn `Ví & Tài khoản`, `Thêm ví mới`, `Onboarding`, `Hôm nay` & `Tổng quan` (và quyết định có bỏ file Excel `PM - WEBSITE TẠO MỌI TEMPLATE.xlsx` ra khỏi Git / `.gitignore` hay không).
+2. **Sprint tiếp theo (Hoàn thiện phần còn lại của Phase 1 Coding):**
+   - `C-22`: Nâng cấp **Bàn phím máy tính tài chính (`+ - × ÷ 000 =`)** trong `TransactionEditorSheet`.
+   - `C-23`: Thêm tính năng **Đối soát số dư ví (Reconcile)** (`US-18`).
+   - `C-04`: Thêm workflow **GitHub Actions Android CI** tự động build & chạy unit test mỗi lần push PR.
+   - `C-31 → C-37`: Chạy trọn bộ **7 cổng Code Review Checklist** & `lintDebug` trước khi chuyển sang **Phase 2: Testing & UAT**.

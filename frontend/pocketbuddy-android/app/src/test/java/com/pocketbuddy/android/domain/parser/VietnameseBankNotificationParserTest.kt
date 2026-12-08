@@ -8,18 +8,22 @@ import org.junit.Test
 class VietnameseBankNotificationParserTest {
 
     @Test
-    fun `parses all 10 supported Vietnamese bank and wallet sample notifications accurately`() {
+    fun `parses all supported VN and international bank sample notifications accurately`() {
         val expected = mapOf(
-            "vcb" to (TransactionType.EXPENSE to 55_000L),
-            "tcb" to (TransactionType.EXPENSE to 65_000L),
-            "mb" to (TransactionType.EXPENSE to 120_000L),
-            "bidv" to (TransactionType.EXPENSE to 85_000L),
-            "vietinbank" to (TransactionType.INCOME to 15_000_000L),
-            "acb" to (TransactionType.EXPENSE to 95_000L),
-            "tpbank" to (TransactionType.EXPENSE to 45_000L),
-            "vpbank" to (TransactionType.EXPENSE to 150_000L),
-            "momo" to (TransactionType.EXPENSE to 49_000L),
-            "zalopay" to (TransactionType.INCOME to 250_000L)
+            "vcb" to Triple(TransactionType.EXPENSE, 55_000L, "VND"),
+            "tcb" to Triple(TransactionType.EXPENSE, 65_000L, "VND"),
+            "mb" to Triple(TransactionType.EXPENSE, 120_000L, "VND"),
+            "bidv" to Triple(TransactionType.EXPENSE, 85_000L, "VND"),
+            "vietinbank" to Triple(TransactionType.INCOME, 15_000_000L, "VND"),
+            "acb" to Triple(TransactionType.EXPENSE, 95_000L, "VND"),
+            "tpbank" to Triple(TransactionType.EXPENSE, 45_000L, "VND"),
+            "vpbank" to Triple(TransactionType.EXPENSE, 150_000L, "VND"),
+            "momo" to Triple(TransactionType.EXPENSE, 49_000L, "VND"),
+            "zalopay" to Triple(TransactionType.INCOME, 250_000L, "VND"),
+            "shb" to Triple(TransactionType.EXPENSE, 75_000L, "VND"),
+            "bnp" to Triple(TransactionType.EXPENSE, 1_250L, "EUR"),
+            "revolut" to Triple(TransactionType.EXPENSE, 840L, "EUR"),
+            "wise" to Triple(TransactionType.EXPENSE, 1_990L, "EUR")
         )
 
         for (bank in SupportedVietnameseBanks.banks) {
@@ -30,9 +34,10 @@ class VietnameseBankNotificationParserTest {
             )
             assertTrue("Expected Parsed for ${bank.displayName}, got $result", result is BankParseResult.Parsed)
             val parsed = result as BankParseResult.Parsed
-            val (expType, expAmount) = expected.getValue(bank.id)
+            val (expType, expAmount, expCurrency) = expected.getValue(bank.id)
             assertEquals("Wrong type for ${bank.displayName}", expType, parsed.type)
             assertEquals("Wrong amount for ${bank.displayName}", expAmount, parsed.amount)
+            assertEquals("Wrong currency for ${bank.displayName}", expCurrency, parsed.currencyCode)
             assertTrue("Empty merchant/note for ${bank.displayName}", parsed.merchantOrNote.isNotBlank())
         }
     }

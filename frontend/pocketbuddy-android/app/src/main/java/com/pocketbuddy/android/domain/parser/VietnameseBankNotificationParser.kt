@@ -1,6 +1,7 @@
 package com.pocketbuddy.android.domain.parser
 
 import com.pocketbuddy.android.domain.FormatUtils
+import com.pocketbuddy.android.domain.model.AccountType
 import com.pocketbuddy.android.domain.model.TransactionType
 import java.security.MessageDigest
 
@@ -9,7 +10,9 @@ data class SupportedBankInfo(
     val displayName: String,
     val packageNames: Set<String>,
     val sampleTitle: String,
-    val sampleBody: String
+    val sampleBody: String,
+    val walletCategory: AccountType = AccountType.BANK,
+    val supportsCreditCard: Boolean = true
 )
 
 sealed interface BankParseResult {
@@ -18,6 +21,7 @@ sealed interface BankParseResult {
         val packageName: String,
         val type: TransactionType,
         val amount: Long,
+        val currencyCode: String = "VND",
         val merchantOrNote: String,
         val dedupHash: String
     ) : BankParseResult
@@ -88,14 +92,54 @@ object SupportedVietnameseBanks {
             displayName = "MoMo",
             packageNames = setOf("com.mservice.momotransfer"),
             sampleTitle = "Thanh toán thành công",
-            sampleBody = "Bạn vừa thanh toán thành công 49.000đ tại Circle K. Số dư ví: 1.250.000đ."
+            sampleBody = "Bạn vừa thanh toán thành công 49.000đ tại Circle K. Số dư ví: 1.250.000đ.",
+            walletCategory = AccountType.E_WALLET,
+            supportsCreditCard = false
         ),
         SupportedBankInfo(
             id = "zalopay",
             displayName = "ZaloPay",
             packageNames = setOf("vn.com.vng.zalopay"),
             sampleTitle = "ZaloPay",
-            sampleBody = "Bạn vừa nhận được 250.000đ từ NGUYEN MINH ANH. Lời nhắn: Chia tiền ăn trưa."
+            sampleBody = "Bạn vừa nhận được 250.000đ từ NGUYEN MINH ANH. Lời nhắn: Chia tiền ăn trưa.",
+            walletCategory = AccountType.E_WALLET,
+            supportsCreditCard = false
+        ),
+        SupportedBankInfo(
+            id = "shb",
+            displayName = "SHB",
+            packageNames = setOf("vn.shb.mbanking", "com.shb.mobile"),
+            sampleTitle = "SHB Mobile",
+            sampleBody = "TK 1001234567 GD: -75,000 VND luc 07/12/2026 11:45. SD: 6,200,000 VND. ND: THANH TOAN COM TRUA",
+            walletCategory = AccountType.BANK,
+            supportsCreditCard = true
+        ),
+        SupportedBankInfo(
+            id = "bnp",
+            displayName = "BNP Paribas (EUR)",
+            packageNames = setOf("net.bnpparibas.mescomptes"),
+            sampleTitle = "BNP Paribas",
+            sampleBody = "Paiement carte -12,50 € chez CARREFOUR CITY LILLE",
+            walletCategory = AccountType.BANK,
+            supportsCreditCard = true
+        ),
+        SupportedBankInfo(
+            id = "revolut",
+            displayName = "Revolut (EUR)",
+            packageNames = setOf("com.revolut.revolut"),
+            sampleTitle = "Revolut",
+            sampleBody = "Paid €8.40 at Boulangerie Paul",
+            walletCategory = AccountType.E_WALLET,
+            supportsCreditCard = true
+        ),
+        SupportedBankInfo(
+            id = "wise",
+            displayName = "Wise (EUR)",
+            packageNames = setOf("com.transferwise.android"),
+            sampleTitle = "Wise",
+            sampleBody = "You spent 19.90 EUR at SNCF Connect",
+            walletCategory = AccountType.E_WALLET,
+            supportsCreditCard = true
         )
     )
 
@@ -103,6 +147,13 @@ object SupportedVietnameseBanks {
 
     fun findByPackage(packageName: String): SupportedBankInfo? {
         return banks.firstOrNull { packageName in it.packageNames }
+    }
+
+    fun forWalletType(type: AccountType): List<SupportedBankInfo> = when (type) {
+        AccountType.CASH -> emptyList()
+        AccountType.BANK -> banks.filter { it.walletCategory == AccountType.BANK }
+        AccountType.E_WALLET -> banks.filter { it.walletCategory == AccountType.E_WALLET }
+        AccountType.CREDIT_CARD -> banks.filter { it.supportsCreditCard }
     }
 }
 
@@ -129,13 +180,20 @@ object VietnameseBankNotificationParser {
     private val expenseVerbs = listOf(
         "thanh toan thanh cong", "da thanh toan", "vua thanh toan", "thanh toan the",
         "thanh toan", "chuyen tien thanh cong", "chuyen khoan thanh cong", "da chuyen",
-        "rut tien", "ghi no", "tru tien", "bi tru", "giam", "chi tieu"
+        "rut tien", "ghi no", "tru tien", "bi tru", "giam", "chi tieu",
+        "paiement", "debit", "retrait", "paid", "you spent", "spent"
     )
 
     private val incomeVerbs = listOf(
         "vua nhan duoc", "ban vua nhan", "da nhan duoc", "da nhan", "nhan duoc",
         "nhan tien", "ghi co", "duoc cong", "cong tien", "tang", "hoan tien thanh cong",
-        "nap tien thanh cong", "tien ve"
+        "nap tien thanh cong", "tien ve",
+        "virement recu", "credit", "received", "you received"
+    )
+
+    // Foreign EUR/USD amounts: "-12,50 €", "€8.40", "19.90 EUR", "$25.00"
+    private val foreignAmountRegex = Regex(
+        """(?i)([+-]?)\s*(?:(€|\$|£)\s*(\d+(?:[.,]\d{1,2})?)|(\d+(?:[.,]\d{1,2})?)\s*(€|eur|\$|usd|£|gbp))\b?"""
     )
 
     // Removes remaining balance segment on the same line so we NEVER parse balance as transaction amount
@@ -162,7 +220,7 @@ object VietnameseBankNotificationParser {
     private val merchantFieldRegexes = listOf(
         Regex("""(?i)(?:noi\s*dung|nội\s*dung|mo\s*ta|mô\s*tả|\bnd\b|\bgd\b|loi\s*nhan|lời\s*nhắn)\s*[:.]\s*([^|\n]+)"""),
         Regex("""(?i)Ref\s+[A-Za-z0-9._-]+\s*[.:,-]?\s*([^|\n]+)"""),
-        Regex("""(?i)(?:tại|tai|cho|đến|den|từ|tu)\s+([^.\n|]+)""")
+        Regex("""(?i)(?:tại|tai|cho|đến|den|từ|tu|chez|at)\s+([^.\n|]+)""")
     )
 
     fun parse(
@@ -200,13 +258,20 @@ object VietnameseBankNotificationParser {
         // Keep "SD TK <acct> -55,000 VND" intact because "SD TK <acct>" is account header, not balance!
         val bodyWithoutBalance = stripBalanceSegments(combinedOriginal)
 
-        // 4. Extract amount + direction
-        val extracted = extractSignedAmount(bodyWithoutBalance)
-            ?: extractVerbAmount(bodyWithoutBalance, normalized)
-            ?: extractFallbackCurrencyAmount(bodyWithoutBalance, normalized, hasStrongSignal)
-            ?: return BankParseResult.Ignored("Không tìm thấy biến động số dư hợp lệ")
+        // 4. Extract amount + direction + currency (supports VND and foreign EUR/USD/GBP!)
+        val extractedForeign = extractForeignAmount(bodyWithoutBalance, normalized)
+        val extractedVnd = if (extractedForeign == null) {
+            extractSignedAmount(bodyWithoutBalance)
+                ?: extractVerbAmount(bodyWithoutBalance, normalized)
+                ?: extractFallbackCurrencyAmount(bodyWithoutBalance, normalized, hasStrongSignal)
+        } else null
 
-        val (type, amount) = extracted
+        val (type, amount, currencyCode) = when {
+            extractedForeign != null -> extractedForeign
+            extractedVnd != null -> Triple(extractedVnd.first, extractedVnd.second, "VND")
+            else -> return BankParseResult.Ignored("Không tìm thấy biến động số dư hợp lệ")
+        }
+
         if (amount <= 0L) {
             return BankParseResult.Ignored("Số tiền không hợp lệ")
         }
@@ -228,6 +293,7 @@ object VietnameseBankNotificationParser {
             packageName = packageName,
             type = type,
             amount = amount,
+            currencyCode = currencyCode,
             merchantOrNote = merchantOrNote,
             dedupHash = dedupHash
         )
@@ -238,6 +304,39 @@ object VietnameseBankNotificationParser {
         val protected = text.replace(Regex("""(?i)\bSD\s+TK\b"""), "ACCT_HEADER")
         val stripped = balanceSegmentRegex.replace(protected, " ")
         return stripped.replace("ACCT_HEADER", "SD TK")
+    }
+
+    private fun extractForeignAmount(
+        textWithoutBalance: String,
+        normalizedFull: String
+    ): Triple<TransactionType, Long, String>? {
+        val match = foreignAmountRegex.find(textWithoutBalance) ?: return null
+        val sign = match.groupValues[1]
+        val symbol = match.groupValues[2].ifEmpty { match.groupValues[5] }
+        val numStr = match.groupValues[3].ifEmpty { match.groupValues[4] }
+        if (symbol.isBlank() || numStr.isBlank()) return null
+
+        val code = when (symbol.lowercase()) {
+            "€", "eur" -> "EUR"
+            "$", "usd" -> "USD"
+            "£", "gbp" -> "GBP"
+            else -> return null
+        }
+        val major = numStr.replace(',', '.').toDoubleOrNull() ?: return null
+        val minor = kotlin.math.round(major * 100.0).toLong()
+        if (minor <= 0L) return null
+
+        val hasIncomeVerb = incomeVerbs.any { normalizedFull.contains(it) }
+        val hasExpenseVerb = expenseVerbs.any { normalizedFull.contains(it) }
+        if (sign.isEmpty() && !hasIncomeVerb && !hasExpenseVerb) return null
+
+        val type = when {
+            sign == "+" -> TransactionType.INCOME
+            sign == "-" -> TransactionType.EXPENSE
+            hasIncomeVerb && !hasExpenseVerb -> TransactionType.INCOME
+            else -> TransactionType.EXPENSE
+        }
+        return Triple(type, minor, code)
     }
 
     private fun extractSignedAmount(text: String): Pair<TransactionType, Long>? {

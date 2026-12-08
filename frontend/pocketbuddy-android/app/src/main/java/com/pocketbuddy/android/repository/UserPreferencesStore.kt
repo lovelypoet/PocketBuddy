@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -18,6 +20,12 @@ class UserPreferencesStore(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val BANK_LISTENER_ENABLED = booleanPreferencesKey("bank_listener_enabled")
         val DEBUG_LOG_ENABLED = booleanPreferencesKey("debug_log_enabled")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val BASE_CURRENCY = stringPreferencesKey("base_currency")
+        val RATE_EUR_TO_VND = doublePreferencesKey("rate_eur_to_vnd")
+        val RATE_USD_TO_VND = doublePreferencesKey("rate_usd_to_vnd")
+        val RATE_GBP_TO_VND = doublePreferencesKey("rate_gbp_to_vnd")
+        val RATE_JPY_TO_VND = doublePreferencesKey("rate_jpy_to_vnd")
     }
 
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { prefs ->
@@ -26,11 +34,29 @@ class UserPreferencesStore(private val context: Context) {
     }
 
     val bankListenerEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
-        prefs[Keys.BANK_LISTENER_ENABLED] ?: true
+        prefs[Keys.BANK_LISTENER_ENABLED] ?: false
     }
 
     val debugLogEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[Keys.DEBUG_LOG_ENABLED] ?: true
+    }
+
+    val onboardingCompleted: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.ONBOARDING_COMPLETED] ?: false
+    }
+
+    val baseCurrency: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.BASE_CURRENCY] ?: "VND"
+    }
+
+    val exchangeRatesToVnd: Flow<Map<String, Double>> = context.dataStore.data.map { prefs ->
+        mapOf(
+            "VND" to 1.0,
+            "EUR" to (prefs[Keys.RATE_EUR_TO_VND] ?: SupportedCurrencies.of("EUR").defaultRateToVnd),
+            "USD" to (prefs[Keys.RATE_USD_TO_VND] ?: SupportedCurrencies.of("USD").defaultRateToVnd),
+            "GBP" to (prefs[Keys.RATE_GBP_TO_VND] ?: SupportedCurrencies.of("GBP").defaultRateToVnd),
+            "JPY" to (prefs[Keys.RATE_JPY_TO_VND] ?: SupportedCurrencies.of("JPY").defaultRateToVnd)
+        )
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -43,5 +69,25 @@ class UserPreferencesStore(private val context: Context) {
 
     suspend fun setDebugLogEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.DEBUG_LOG_ENABLED] = enabled }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.dataStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
+    }
+
+    suspend fun setBaseCurrency(code: String) {
+        context.dataStore.edit { it[Keys.BASE_CURRENCY] = SupportedCurrencies.of(code).code }
+    }
+
+    suspend fun setExchangeRateToVnd(currencyCode: String, rateToVnd: Double) {
+        if (rateToVnd <= 0.0) return
+        context.dataStore.edit { prefs ->
+            when (currencyCode.uppercase()) {
+                "EUR" -> prefs[Keys.RATE_EUR_TO_VND] = rateToVnd
+                "USD" -> prefs[Keys.RATE_USD_TO_VND] = rateToVnd
+                "GBP" -> prefs[Keys.RATE_GBP_TO_VND] = rateToVnd
+                "JPY" -> prefs[Keys.RATE_JPY_TO_VND] = rateToVnd
+            }
+        }
     }
 }

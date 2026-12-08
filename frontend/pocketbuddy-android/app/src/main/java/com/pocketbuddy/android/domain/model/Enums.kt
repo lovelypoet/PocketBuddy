@@ -30,3 +30,8 @@ enum class ThemeMode(val displayNameVi: String) {
     LIGHT("Sáng"),
     DARK("Tối")
 }
+
+enum class OverallPeriodMode(val displayNameVi: String) {
+    WEEK("Tuần"),
+    MONTH("Tháng")
+}

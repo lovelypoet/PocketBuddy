@@ -1,5 +1,12 @@
 package com.pocketbuddy.android.features.accounts
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -13,26 +20,37 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,14 +60,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.pocketbuddy.android.app.theme.LocalFinanceColors
 import com.pocketbuddy.android.components.CategoryBadge
+import com.pocketbuddy.android.components.CurrencyDropdownField
 import com.pocketbuddy.android.components.IconRegistry
+import com.pocketbuddy.android.components.LargeBalanceInputField
 import com.pocketbuddy.android.components.PocketCard
-import com.pocketbuddy.android.domain.FormatUtils
+import com.pocketbuddy.android.components.WalletTypeGrid2x2
+import com.pocketbuddy.android.domain.CurrencyConverter
+import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.AccountEntity
 import com.pocketbuddy.android.domain.model.AccountType
 import com.pocketbuddy.android.domain.model.AccountWithBalance
@@ -59,10 +83,13 @@ import com.pocketbuddy.android.domain.parser.SupportedVietnameseBanks
 @Composable
 fun AccountsScreen(
     accountsWithBalances: List<AccountWithBalance>,
+    baseCurrency: String,
+    exchangeRatesToVnd: Map<String, Double>,
     onSaveAccount: (
         existingId: Long,
         name: String,
         type: AccountType,
+        currencyCode: String,
         initialBalance: Long,
         colorHex: Long,
         linkedPackageName: String?
@@ -73,7 +100,28 @@ fun AccountsScreen(
     var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var showCreateSheet by remember { mutableStateOf(false) }
 
-    val totalBalance = accountsWithBalances.sumOf { it.currentBalance }
+    val totalInBaseCurrency = remember(accountsWithBalances, baseCurrency, exchangeRatesToVnd) {
+        accountsWithBalances.sumOf { item ->
+            CurrencyConverter.convert(
+                amountMinor = item.currentBalance,
+                fromCode = item.account.currencyCode,
+                toCode = baseCurrency,
+                ratesToVnd = exchangeRatesToVnd
+            )
+        }
+    }
+
+    val hasForeignCurrency = remember(accountsWithBalances, baseCurrency) {
+        accountsWithBalances.any { !it.account.currencyCode.equals(baseCurrency, ignoreCase = true) }
+    }
+
+    val nonZeroTotalsByCurrency = remember(accountsWithBalances) {
+        accountsWithBalances
+            .groupBy { it.account.currencyCode }
+            .mapValues { (_, list) -> list.sumOf { it.currentBalance } }
+            .filterValues { it != 0L }
+    }
+
     val financeColors = LocalFinanceColors.current
 
     LazyColumn(
@@ -82,29 +130,75 @@ fun AccountsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "accounts_total") {
-            PocketCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Tổng tài sản (${accountsWithBalances.size} ví)",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = FormatUtils.formatVnd(totalBalance),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold
-                        )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Tổng tài sản",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                            )
+                            Text(
+                                text = if (hasForeignCurrency) {
+                                    "${accountsWithBalances.size} ví · quy đổi $baseCurrency"
+                                } else {
+                                    "${accountsWithBalances.size} ví · $baseCurrency"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.68f)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = { showCreateSheet = true },
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Thêm ví",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
                     }
-                    Button(onClick = { showCreateSheet = true }) {
-                        Icon(Icons.Rounded.Add, contentDescription = null)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Thêm ví")
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Text(
+                        text = CurrencyConverter.formatMoney(totalInBaseCurrency, baseCurrency),
+                        fontSize = 32.sp,
+                        lineHeight = 38.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    if (hasForeignCurrency && nonZeroTotalsByCurrency.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Theo tiền tệ: " + nonZeroTotalsByCurrency.entries.joinToString("  ·  ") { (code, sum) ->
+                                CurrencyConverter.formatMoney(sum, code)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
+                        )
                     }
                 }
             }
@@ -112,201 +206,565 @@ fun AccountsScreen(
 
         items(items = accountsWithBalances, key = { "account_${it.account.id}" }) { item ->
             val acc = item.account
-            val linkedBank = acc.linkedPackageName?.let { SupportedVietnameseBanks.findByPackage(it) }
+            val matchedApp = acc.linkedPackageName?.let { SupportedVietnameseBanks.findByPackage(it) }
+            val showConverted = !acc.currencyCode.equals(baseCurrency, ignoreCase = true)
+            val convertedBase = if (showConverted) {
+                CurrencyConverter.convert(item.currentBalance, acc.currencyCode, baseCurrency, exchangeRatesToVnd)
+            } else 0L
+
             PocketCard(onClick = { editingAccount = acc }) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    CategoryBadge(iconKey = acc.iconKey, colorHex = acc.colorHex)
+                    CategoryBadge(iconKey = acc.iconKey, colorHex = acc.colorHex, size = 44.dp)
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = acc.name,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = buildString {
+                                append("${acc.type.displayNameVi} · ${acc.currencyCode}")
+                                if (matchedApp != null) {
+                                    append(" · Đọc TB: ${matchedApp.displayName.substringBefore(" (")}")
+                                }
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = CurrencyConverter.formatMoney(item.currentBalance, acc.currencyCode),
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (item.currentBalance < 0L) financeColors.expense else MaterialTheme.colorScheme.onSurface
+                        )
+                        if (showConverted) {
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = acc.type.displayNameVi,
-                                style = MaterialTheme.typography.bodySmall,
+                                text = "≈ ${CurrencyConverter.formatMoney(convertedBase, baseCurrency)}",
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (linkedBank != null) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Icon(
-                                    imageVector = Icons.Rounded.NotificationsActive,
-                                    contentDescription = "Liên kết thông báo",
-                                    tint = financeColors.transfer,
-                                    modifier = Modifier.height(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(2.dp))
-                                Text(
-                                    text = linkedBank.displayName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = financeColors.transfer
-                                )
-                            }
                         }
                     }
-                    Text(
-                        text = FormatUtils.formatVnd(item.currentBalance),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (item.currentBalance < 0L) financeColors.expense else MaterialTheme.colorScheme.onSurface
-                    )
                 }
             }
+        }
+
+        item(key = "accounts_privacy_note") {
+            Text(
+                text = "Các ví do bạn tự tạo và kiểm soát số dư hoàn toàn trên máy. PocketBuddy không kết nối hay đăng nhập vào tài khoản ngân hàng của bạn.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+            )
         }
     }
 
     if (showCreateSheet || editingAccount != null) {
         val current = editingAccount
+        val defaultNewType = remember(accountsWithBalances) {
+            if (accountsWithBalances.any { it.account.type == AccountType.CASH }) {
+                AccountType.BANK
+            } else {
+                AccountType.CASH
+            }
+        }
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val scrollState = rememberScrollState()
+
         var name by remember(current) { mutableStateOf(current?.name.orEmpty()) }
-        var type by remember(current) { mutableStateOf(current?.type ?: AccountType.BANK) }
+        var type by remember(current) { mutableStateOf(current?.type ?: defaultNewType) }
+        var currencyCode by remember(current) { mutableStateOf(current?.currencyCode ?: baseCurrency) }
         var initialBalanceText by remember(current) {
-            mutableStateOf(current?.initialBalance?.takeIf { it != 0L }?.toString().orEmpty())
+            mutableStateOf(
+                current?.let { CurrencyConverter.formatMinorToEditableMajor(it.initialBalance, it.currencyCode) }.orEmpty()
+            )
         }
         var linkedPackage by remember(current) { mutableStateOf(current?.linkedPackageName) }
-        var colorHex by remember(current) { mutableLongStateOf(current?.colorHex ?: IconRegistry.selectableColors.first()) }
+        var parserEnabled by remember(current) { mutableStateOf(current?.linkedPackageName != null) }
+        var showArchiveConfirm by remember(current) { mutableStateOf(false) }
+        var colorHex by remember(current) {
+            mutableLongStateOf(
+                current?.colorHex ?: IconRegistry.selectableColors[accountsWithBalances.size % IconRegistry.selectableColors.size]
+            )
+        }
+
+        val currInfo = SupportedCurrencies.of(currencyCode)
+        val compatibleApps = remember(type) { SupportedVietnameseBanks.forWalletType(type) }
+
+        val namePlaceholder = when (type) {
+            AccountType.CASH -> "Ví dụ: Tiền mặt, Quỹ đi chợ..."
+            AccountType.BANK -> "Ví dụ: SHB, MB, BNP Paribas..."
+            AccountType.E_WALLET -> "Ví dụ: MoMo, ZaloPay, Revolut..."
+            AccountType.CREDIT_CARD -> "Ví dụ: Thẻ Visa VIB, Mastercard..."
+        }
+
+        val balanceHelperText = when (type) {
+            AccountType.CREDIT_CARD -> "Nhập số âm nếu thẻ đang có dư nợ (VD: -2.000.000)"
+            else -> null
+        }
+
+        val parserSectionTitle = when (type) {
+            AccountType.BANK -> "Đọc thông báo ngân hàng"
+            AccountType.E_WALLET -> "Đọc thông báo ví điện tử"
+            AccountType.CREDIT_CARD -> "Đọc thông báo biến động thẻ"
+            AccountType.CASH -> ""
+        }
 
         ModalBottomSheet(
             onDismissRequest = {
                 showCreateSheet = false
                 editingAccount = null
             },
-            sheetState = sheetState
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant)
+            }
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
                     .navigationBarsPadding()
-                    .imePadding(),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .imePadding()
             ) {
+                // Sticky Header — always visible even when body scrolls
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (current == null) "Thêm ví / tài khoản" else "Chỉnh sửa ví",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (current == null) "Thêm ví mới" else "Chỉnh sửa ví",
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (current == null) {
+                                "Quản lý tài chính theo cách của bạn."
+                            } else {
+                                "Cập nhật tên, loại ví hoặc số dư ban đầu."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     if (current != null && accountsWithBalances.size > 1) {
-                        IconButton(
-                            onClick = {
-                                onArchiveAccount(current.id)
-                                editingAccount = null
-                            }
-                        ) {
+                        IconButton(onClick = { showArchiveConfirm = true }) {
                             Icon(
                                 imageVector = Icons.Rounded.Delete,
                                 contentDescription = "Lưu trữ ví",
                                 tint = MaterialTheme.colorScheme.error
                             )
                         }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Tên ví / ngân hàng") },
-                    placeholder = { Text("VD: BIDV, ZaloPay, Quỹ dự phòng") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Text(text = "Loại tài khoản", style = MaterialTheme.typography.labelLarge)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    AccountType.entries.forEach { accType ->
-                        FilterChip(
-                            selected = type == accType,
-                            onClick = { type = accType },
-                            label = { Text(accType.displayNameVi) }
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.AccountBalanceWallet,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(28.dp)
                         )
                     }
                 }
 
-                OutlinedTextField(
-                    value = initialBalanceText,
-                    onValueChange = { raw -> initialBalanceText = raw.filter { it.isDigit() || it == '-' }.take(13) },
-                    label = { Text("Số dư ban đầu (VND)") },
-                    placeholder = { Text("0") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (scrollState.canScrollBackward) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
 
-                Text(
-                    text = "Liên kết app ngân hàng (để tự nhận diện thông báo)",
-                    style = MaterialTheme.typography.labelLarge
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                // Scrollable Form Body
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    FilterChip(
-                        selected = linkedPackage == null,
-                        onClick = { linkedPackage = null },
-                        label = { Text("Không liên kết") }
-                    )
-                    SupportedVietnameseBanks.banks.forEach { bank ->
-                        val primaryPkg = bank.packageNames.first()
-                        FilterChip(
-                            selected = linkedPackage in bank.packageNames,
-                            onClick = {
-                                linkedPackage = primaryPkg
-                                if (name.isBlank()) name = bank.displayName
+                    // 1. Wallet Name
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Tên ví",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            placeholder = {
+                                Text(
+                                    text = namePlaceholder,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                )
                             },
-                            label = { Text(bank.displayName) }
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
+
+                    // 2. Wallet Type 2x2 Grid
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Loại ví",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        WalletTypeGrid2x2(
+                            selectedType = type,
+                            onSelectType = { newType ->
+                                type = newType
+                                val allowed = SupportedVietnameseBanks.forWalletType(newType)
+                                if (newType == AccountType.CASH) {
+                                    linkedPackage = null
+                                    parserEnabled = false
+                                } else if (linkedPackage != null && allowed.none { linkedPackage in it.packageNames }) {
+                                    linkedPackage = null
+                                    parserEnabled = false
+                                }
+                            }
+                        )
+                    }
+
+                    // 3. Currency Dropdown
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Đơn vị tiền tệ",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        CurrencyDropdownField(
+                            selectedCode = currencyCode,
+                            onSelectCode = { currencyCode = it }
+                        )
+                    }
+
+                    // 4. Initial Balance (Large Font + Currency Pill + clear empty=0 hint)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Số dư ban đầu",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Để trống = 0",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        LargeBalanceInputField(
+                            value = initialBalanceText,
+                            onValueChange = { initialBalanceText = it },
+                            currencyCode = currencyCode,
+                            placeholder = if (currInfo.decimalDigits > 0) "0,00" else "0",
+                            helperText = balanceHelperText
+                        )
+                    }
+
+                    // 5. Progressive Disclosure: Switch-gated compact bank/e-wallet selector (hidden for CASH)
+                    AnimatedVisibility(
+                        visible = type != AccountType.CASH && compatibleApps.isNotEmpty(),
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        val matchedApp = linkedPackage?.let { SupportedVietnameseBanks.findByPackage(it) }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (parserEnabled) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                }
+                            )
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            val next = !parserEnabled
+                                            parserEnabled = next
+                                            if (!next) {
+                                                linkedPackage = null
+                                            } else if (linkedPackage == null) {
+                                                val autoMatch = compatibleApps.firstOrNull { app ->
+                                                    name.isNotBlank() && (
+                                                        app.displayName.contains(name.trim(), ignoreCase = true) ||
+                                                            name.trim().contains(app.id, ignoreCase = true)
+                                                        )
+                                                }
+                                                linkedPackage = (autoMatch ?: compatibleApps.first()).packageNames.first()
+                                            }
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (parserEnabled) {
+                                            Icons.Rounded.NotificationsActive
+                                        } else {
+                                            Icons.Rounded.NotificationsNone
+                                        },
+                                        contentDescription = null,
+                                        tint = if (parserEnabled) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = parserSectionTitle,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = if (parserEnabled && matchedApp != null) {
+                                                "Đang khớp: ${matchedApp.displayName}"
+                                            } else {
+                                                "Tùy chọn · Đang tắt (tự ghi tay)"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (parserEnabled) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Switch(
+                                        checked = parserEnabled,
+                                        onCheckedChange = { checked ->
+                                            parserEnabled = checked
+                                            if (!checked) {
+                                                linkedPackage = null
+                                            } else if (linkedPackage == null) {
+                                                val autoMatch = compatibleApps.firstOrNull { app ->
+                                                    name.isNotBlank() && (
+                                                        app.displayName.contains(name.trim(), ignoreCase = true) ||
+                                                            name.trim().contains(app.id, ignoreCase = true)
+                                                        )
+                                                }
+                                                linkedPackage = (autoMatch ?: compatibleApps.first()).packageNames.first()
+                                            }
+                                        },
+                                        colors = SwitchDefaults.colors(
+                                            checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    )
+                                }
+
+                                AnimatedVisibility(visible = parserEnabled) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text(
+                                            text = "Chỉ đọc văn bản thông báo trên máy để gợi ý khớp ví — KHÔNG kết nối hay đăng nhập tài khoản.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            compatibleApps.forEach { bank ->
+                                                val primaryPkg = bank.packageNames.first()
+                                                val isSelected = linkedPackage in bank.packageNames
+                                                CompactBankOptionPill(
+                                                    label = bank.displayName,
+                                                    selected = isSelected,
+                                                    onClick = { linkedPackage = primaryPkg }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                if (scrollState.canScrollForward) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+
+                // Sticky Bottom CTA + Secondary Cancel
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    OutlinedButton(
-                        onClick = {
-                            showCreateSheet = false
-                            editingAccount = null
-                        },
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) {
-                        Text("Hủy")
-                    }
                     Button(
                         onClick = {
-                            val balance = initialBalanceText.toLongOrNull() ?: 0L
+                            val balanceMinor = CurrencyConverter.parseMajorInputToMinor(
+                                initialBalanceText,
+                                currencyCode
+                            ) ?: 0L
+                            val finalLinkedPkg = if (type == AccountType.CASH || !parserEnabled) null else linkedPackage
                             onSaveAccount(
                                 current?.id ?: 0L,
                                 name,
                                 type,
-                                balance,
+                                currencyCode,
+                                balanceMinor,
                                 colorHex,
-                                linkedPackage
+                                finalLinkedPkg
                             )
                             showCreateSheet = false
                             editingAccount = null
                         },
                         enabled = name.isNotBlank(),
-                        modifier = Modifier.weight(1.5f).height(48.dp)
+                        shape = RoundedCornerShape(16.dp),
+                        border = if (name.isBlank()) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
                     ) {
-                        Text(if (current == null) "Tạo ví" else "Lưu thay đổi")
+                        if (current == null) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        Text(
+                            text = if (current == null) "Tạo ví" else "Lưu thay đổi",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    TextButton(
+                        onClick = {
+                            showCreateSheet = false
+                            editingAccount = null
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Hủy",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
-                Spacer(modifier = Modifier.height(16.dp))
             }
+        }
+
+        if (showArchiveConfirm && current != null) {
+            AlertDialog(
+                onDismissRequest = { showArchiveConfirm = false },
+                title = { Text("Lưu trữ ví \"${current.name}\"?") },
+                text = {
+                    Text("Ví sẽ được ẩn khỏi danh sách hoạt động nhưng lịch sử giao dịch trước đây vẫn được giữ nguyên.")
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            onArchiveAccount(current.id)
+                            showArchiveConfirm = false
+                            editingAccount = null
+                        }
+                    ) {
+                        Text("Lưu trữ", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showArchiveConfirm = false }) {
+                        Text("Hủy")
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactBankOptionPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(10.dp)
+    Surface(
+        modifier = Modifier
+            .clip(shape)
+            .clickable(onClick = onClick),
+        shape = shape,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+            )
         }
     }
 }

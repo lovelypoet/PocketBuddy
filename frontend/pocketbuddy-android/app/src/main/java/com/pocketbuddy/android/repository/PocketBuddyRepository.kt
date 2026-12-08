@@ -1,18 +1,23 @@
 package com.pocketbuddy.android.repository
 
 import androidx.room.withTransaction
+import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
+import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.AccountEntity
 import com.pocketbuddy.android.domain.model.AccountWithBalance
 import com.pocketbuddy.android.domain.model.BudgetEntity
 import com.pocketbuddy.android.domain.model.BudgetProgress
 import com.pocketbuddy.android.domain.model.CategoryEntity
 import com.pocketbuddy.android.domain.model.CategorySpending
+import com.pocketbuddy.android.domain.model.DailyCashflow
 import com.pocketbuddy.android.domain.model.KeywordRuleEntity
 import com.pocketbuddy.android.domain.model.MonthlySummary
 import com.pocketbuddy.android.domain.model.NotificationDebugLogEntity
+import com.pocketbuddy.android.domain.model.OverallPeriodMode
 import com.pocketbuddy.android.domain.model.PendingNotificationEntity
 import com.pocketbuddy.android.domain.model.PendingStatus
+import com.pocketbuddy.android.domain.model.PeriodSummary
 import com.pocketbuddy.android.domain.model.TransactionDetail
 import com.pocketbuddy.android.domain.model.TransactionEntity
 import com.pocketbuddy.android.domain.model.TransactionItemEntity
@@ -22,6 +27,7 @@ import com.pocketbuddy.android.repository.local.PocketBuddyDatabase
 import com.pocketbuddy.android.repository.local.SeedData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import java.time.LocalDate
 import java.time.YearMonth
 
 class PocketBuddyRepository(
@@ -67,7 +73,8 @@ class PocketBuddyRepository(
                     TransactionType.TRANSFER -> {
                         deltas[tx.accountId] = (deltas[tx.accountId] ?: 0L) - tx.amount
                         tx.toAccountId?.let { targetId ->
-                            deltas[targetId] = (deltas[targetId] ?: 0L) + tx.amount
+                            val creditAmount = tx.toAmount ?: tx.amount
+                            deltas[targetId] = (deltas[targetId] ?: 0L) + creditAmount
                         }
                     }
                 }
@@ -87,6 +94,20 @@ class PocketBuddyRepository(
         } else {
             accountDao.update(account)
             account.id
+        }
+    }
+
+    suspend fun applyOnboardingWallets(wallets: List<AccountEntity>) {
+        if (wallets.isEmpty()) return
+        db.withTransaction {
+            val existingTxCount = transactionDao.getAllOnce().size
+            if (existingTxCount == 0) {
+                accountDao.deleteAll()
+            }
+            accountDao.insertAll(wallets)
+            if (categoryDao.count() == 0) {
+                categoryDao.insertAll(SeedData.defaultCategories)
+            }
         }
     }
 
@@ -136,7 +157,11 @@ class PocketBuddyRepository(
         }
     }
 
-    fun observeMonthlySummary(yearMonth: YearMonth): Flow<MonthlySummary> {
+    fun observeMonthlySummary(
+        yearMonth: YearMonth,
+        baseCurrency: String = "VND",
+        ratesToVnd: Map<String, Double> = SupportedCurrencies.defaultRatesToVnd
+    ): Flow<MonthlySummary> {
         val (startMillis, endMillis) = FormatUtils.monthRangeMillis(yearMonth)
         return combine(
             transactionDao.observeInRange(startMillis, endMillis),
@@ -148,13 +173,14 @@ class PocketBuddyRepository(
             val expenseByCategory = HashMap<Long, Pair<Long, Int>>()
 
             for (tx in transactions) {
+                val converted = CurrencyConverter.convert(tx.amount, tx.currencyCode, baseCurrency, ratesToVnd)
                 when (tx.type) {
-                    TransactionType.INCOME -> totalIncome += tx.amount
+                    TransactionType.INCOME -> totalIncome += converted
                     TransactionType.EXPENSE -> {
-                        totalExpense += tx.amount
+                        totalExpense += converted
                         val catId = tx.categoryId ?: -1L
                         val current = expenseByCategory[catId] ?: (0L to 0)
-                        expenseByCategory[catId] = (current.first + tx.amount) to (current.second + 1)
+                        expenseByCategory[catId] = (current.first + converted) to (current.second + 1)
                     }
                     TransactionType.TRANSFER -> Unit
                 }
@@ -181,6 +207,129 @@ class PocketBuddyRepository(
             )
         }
     }
+
+    /**
+     * Indexed Room SQL query aggregating totals, category breakdown, and per-day cashflow
+     * for either a full month or a 7-day Monday-Sunday week, converted into [baseCurrency].
+     */
+    fun observePeriodSummary(
+        mode: OverallPeriodMode,
+        yearMonth: YearMonth,
+        weekStart: LocalDate,
+        baseCurrency: String = "VND",
+        ratesToVnd: Map<String, Double> = SupportedCurrencies.defaultRatesToVnd
+    ): Flow<PeriodSummary> {
+        val (startDate, endDate, periodLabel, rangeMillis) = when (mode) {
+            OverallPeriodMode.MONTH -> {
+                val start = yearMonth.atDay(1)
+                val end = yearMonth.atEndOfMonth()
+                PeriodWindow(start, end, FormatUtils.formatYearMonth(yearMonth), FormatUtils.monthRangeMillis(yearMonth))
+            }
+            OverallPeriodMode.WEEK -> {
+                val start = weekStart
+                val end = weekStart.plusDays(6)
+                PeriodWindow(start, end, FormatUtils.formatWeekRange(weekStart), FormatUtils.weekRangeMillis(weekStart))
+            }
+        }
+
+        return combine(
+            transactionDao.observeInRange(rangeMillis.first, rangeMillis.second),
+            categoryDao.observeAll()
+        ) { transactions, categories ->
+            val categoryMap = categories.associateBy { it.id }
+            var totalIncome = 0L
+            var totalExpense = 0L
+            val expenseByCategory = HashMap<Long, Pair<Long, Int>>()
+            val dailyMap = HashMap<LocalDate, DailyCashflow>()
+
+            for (tx in transactions) {
+                val txDate = FormatUtils.toLocalDate(tx.transactionTimeMillis)
+                val prevDay = dailyMap[txDate] ?: DailyCashflow(date = txDate)
+                val converted = CurrencyConverter.convert(tx.amount, tx.currencyCode, baseCurrency, ratesToVnd)
+                when (tx.type) {
+                    TransactionType.INCOME -> {
+                        totalIncome += converted
+                        dailyMap[txDate] = prevDay.copy(
+                            totalIncome = prevDay.totalIncome + converted,
+                            transactionCount = prevDay.transactionCount + 1
+                        )
+                    }
+                    TransactionType.EXPENSE -> {
+                        totalExpense += converted
+                        dailyMap[txDate] = prevDay.copy(
+                            totalExpense = prevDay.totalExpense + converted,
+                            transactionCount = prevDay.transactionCount + 1
+                        )
+                        val catId = tx.categoryId ?: -1L
+                        val current = expenseByCategory[catId] ?: (0L to 0)
+                        expenseByCategory[catId] = (current.first + converted) to (current.second + 1)
+                    }
+                    TransactionType.TRANSFER -> {
+                        dailyMap[txDate] = prevDay.copy(
+                            transactionCount = prevDay.transactionCount + 1
+                        )
+                    }
+                }
+            }
+
+            val breakdown = expenseByCategory.entries
+                .mapNotNull { (catId, stats) ->
+                    val cat = categoryMap[catId] ?: return@mapNotNull null
+                    val pct = if (totalExpense > 0L) stats.first.toFloat() / totalExpense.toFloat() else 0f
+                    CategorySpending(
+                        category = cat,
+                        totalAmount = stats.first,
+                        percentage = pct,
+                        transactionCount = stats.second
+                    )
+                }
+                .sortedByDescending { it.totalAmount }
+
+            PeriodSummary(
+                mode = mode,
+                periodLabel = periodLabel,
+                startDate = startDate,
+                endDate = endDate,
+                totalIncome = totalIncome,
+                totalExpense = totalExpense,
+                categoryBreakdown = breakdown,
+                dailyCashflows = dailyMap
+            )
+        }
+    }
+
+    /**
+     * Direct indexed Room SQL query for all transactions occurring on a specific calendar date.
+     */
+    fun observeTransactionsForDay(date: LocalDate): Flow<List<TransactionDetail>> {
+        val (dayStart, dayEnd) = FormatUtils.dayRangeMillis(date)
+        return combine(
+            transactionDao.observeInRange(dayStart, dayEnd),
+            accountDao.observeActiveAccounts(),
+            categoryDao.observeAll(),
+            transactionItemDao.observeAll()
+        ) { transactions, accounts, categories, items ->
+            val accountMap = accounts.associateBy { it.id }
+            val categoryMap = categories.associateBy { it.id }
+            val itemsByTx = items.groupBy { it.transactionId }
+            transactions.map { tx ->
+                TransactionDetail(
+                    transaction = tx,
+                    account = accountMap[tx.accountId],
+                    toAccount = tx.toAccountId?.let { accountMap[it] },
+                    category = tx.categoryId?.let { categoryMap[it] },
+                    items = itemsByTx[tx.id].orEmpty()
+                )
+            }
+        }
+    }
+
+    private data class PeriodWindow(
+        val startDate: LocalDate,
+        val endDate: LocalDate,
+        val periodLabel: String,
+        val rangeMillis: Pair<Long, Long>
+    )
 
     suspend fun saveTransaction(
         transaction: TransactionEntity,
@@ -216,7 +365,11 @@ class PocketBuddyRepository(
     }
 
     // ---- Budgets ----
-    fun observeBudgetProgress(yearMonth: YearMonth): Flow<List<BudgetProgress>> {
+    fun observeBudgetProgress(
+        yearMonth: YearMonth,
+        baseCurrency: String = "VND",
+        ratesToVnd: Map<String, Double> = SupportedCurrencies.defaultRatesToVnd
+    ): Flow<List<BudgetProgress>> {
         val ymKey = FormatUtils.yearMonthKey(yearMonth)
         val (startMillis, endMillis) = FormatUtils.monthRangeMillis(yearMonth)
         return combine(
@@ -228,7 +381,8 @@ class PocketBuddyRepository(
             val spentByCategory = HashMap<Long, Long>()
             for (tx in transactions) {
                 if (tx.type == TransactionType.EXPENSE && tx.categoryId != null) {
-                    spentByCategory[tx.categoryId] = (spentByCategory[tx.categoryId] ?: 0L) + tx.amount
+                    val converted = CurrencyConverter.convert(tx.amount, tx.currencyCode, baseCurrency, ratesToVnd)
+                    spentByCategory[tx.categoryId] = (spentByCategory[tx.categoryId] ?: 0L) + converted
                 }
             }
             budgets.mapNotNull { budget ->
@@ -345,6 +499,7 @@ class PocketBuddyRepository(
             TransactionEntity(
                 type = type,
                 amount = amount,
+                currencyCode = pending.currencyCode,
                 accountId = accountId,
                 toAccountId = if (type == TransactionType.TRANSFER) toAccountId else null,
                 categoryId = if (type == TransactionType.TRANSFER) null else categoryId,

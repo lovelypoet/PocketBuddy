@@ -63,6 +63,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.pocketbuddy.android.app.theme.LocalFinanceColors
 import com.pocketbuddy.android.components.PocketCard
+import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
 import com.pocketbuddy.android.domain.model.AccountEntity
 import com.pocketbuddy.android.domain.model.CategoryEntity
@@ -151,9 +152,9 @@ fun BankInboxScreen(
                         )
                         Text(
                             text = if (permissionGranted) {
-                                "Hỗ trợ 10 ngân hàng/ví VN: VCB, TCB, MB, BIDV, VietinBank, ACB, TPBank, VPBank, MoMo, ZaloPay."
+                                "Chỉ đọc nội dung thông báo trên máy (không kết nối ngân hàng). Hỗ trợ mẫu VN & quốc tế: SHB, MB, VCB, TCB, BIDV, ACB, TPBank, VPBank, MoMo, ZaloPay, BNP Paribas, Revolut, Wise."
                             } else {
-                                "Cấp quyền Notification Access để tự động đưa biến động số dư vào đây duyệt 1 chạm. (Android 13+ cài APK ngoài: mở Thông tin app → ⋮ → Cho phép cài đặt bị hạn chế trước.)"
+                                "Tùy chọn: chỉ đọc nội dung thông báo trên máy để gợi ý vào Hộp thư (KHÔNG đăng nhập ngân hàng). Android 13+ cài APK ngoài: mở Thông tin app → ⋮ → Cho phép cài đặt bị hạn chế trước."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -360,7 +361,7 @@ private fun PendingNotificationCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "$sign${FormatUtils.formatVnd(pending.parsedAmount)}",
+                    text = "$sign${CurrencyConverter.formatMoney(pending.parsedAmount, pending.currencyCode)}",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = amountColor
