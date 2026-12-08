@@ -25,7 +25,7 @@ Xây dựng ứng dụng Android quản lý thu chi cá nhân tốc độ cao ch
 
 | Nhóm | Tính năng cốt lõi | Trạng thái |
 | :--- | :--- | :---: |
-| **Onboarding** | Wizard 3 bước lần đầu mở app: Chọn ví VN → Nhập số dư ban đầu → Bật bắt thông báo ngân hàng (có nút Bỏ qua) | Chưa làm |
+| **Onboarding** | Wizard MVP 5 bước cùng linh vật PocketFrog: Welcome → Mục tiêu tài chính → Hồ sơ & Tiền tệ chính (biệt danh + ngày chu kỳ) → Tạo ví đa tiền tệ → Sẵn sàng & Ghi giao dịch đầu tiên (có nút Bỏ qua) | Đã có |
 | **Màn Hôm nay (Home)** | Trạng thái chi/thu hôm nay + Tổng ví + Thanh mục tiêu chi tiêu/ngày + Banner ngân hàng + Ô nhập nhanh tối giản (không chip gợi ý) + Danh sách giao dịch hôm nay | Đã có |
 | **Màn Tổng quan (Overall)** | Chuyển `[ Theo tuần \| Theo tháng ]`, Dòng tiền ròng, Calendar 7 cột (bấm ngày query SQLite chi tiết + nút `+ Thêm`), Biểu đồ cột 7 ngày Tuần, Biểu đồ Donut chạm lọc danh mục | Đã có |
 | **Giao dịch (Transactions)** | Danh sách nhóm theo ngày, tìm kiếm & lọc đa chiều (Loại / Ví / Danh mục), Sheet nhập/sửa Thu/Chi/Chuyển ví, **tách món hóa đơn (`TransactionItem`)**, **Bàn phím máy tính tài chính (`+ - × ÷ 000 =`)**, xác nhận xóa | Đang hoàn thiện |

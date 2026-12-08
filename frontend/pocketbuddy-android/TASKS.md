@@ -28,7 +28,7 @@
 
 ### 1.4 Android UI Screens (AI Generate & Review)
 - [x] **C-17** Setup routing & layout chính (5 tab `Hôm nay · Tổng quan · Giao dịch · Ngân sách · Ví` + TopAppBar Chuông Hộp thư & Cài đặt + FAB `+`)
-- [x] **C-18** Màn hình **Onboarding Wizard 3 bước** (`US-01` → `US-03`: Chọn tiền tệ chính → Tự tạo các ví của bạn đa tiền tệ → Tùy chọn bật đọc thông báo minh bạch, lưu `onboardingCompleted` vào DataStore, mở lại được trong Cài đặt)
+- [x] **C-18** Màn hình **Onboarding Wizard MVP 5 bước** (`US-01` → `US-03`: Welcome → Mục tiêu tài chính → Hồ sơ/Tiền tệ/Chu kỳ tháng → Tự tạo ví đa tiền tệ → Sẵn sàng + công tắc đọc thông báo tùy chọn + CTA `+ Ghi giao dịch đầu tiên`; lưu `userName`, `financialGoals`, `cycleStartDay`, `onboardingCompleted` vào DataStore, mở lại được trong Cài đặt)
 - [-] **C-19** Màn hình Đăng ký / Đăng nhập *(Giai đoạn 2 khi nối `PocketBuddy.Api` — Giai đoạn 1 dùng chế độ Offline Guest)*
 - [x] **C-20** Màn hình **Hôm nay (Home)** (`US-12B`: Trạng thái ngày + Thanh mục tiêu chi tiêu/ngày + Banner ngân hàng + Ô nhập nhanh 1 dòng tối giản không chip gợi ý + Giao dịch hôm nay)
 - [x] **C-21** Màn hình **Tổng quan (Overall)** (`US-13A/B/C`, `US-14`: `[ Theo tuần | Theo tháng ]`, Calendar tháng 7 cột + query SQLite chi tiết theo ngày + nút `+ Thêm`, Biểu đồ cột 7 ngày Tuần, Biểu đồ Donut chạm lọc danh mục)
@@ -63,9 +63,9 @@
 ## PHASE 2: TESTING & QA (Sheet `Testing`)
 
 ### 2.1 Unit & Integration Testing
-- [/] **T-01** Viết unit test cho các module lõi (22/22 passed):
+- [/] **T-01** Viết unit test cho các module lõi (24/24 passed):
   - [x] `VietnameseQuickAddParserTest` (9 tests — gồm cả đa tiền tệ `4.5€`, `$15`, `25 euro`)
-  - [x] `VietnameseBankNotificationParserTest` (6 tests — 14 mẫu VN + quốc tế)
+  - [x] `VietnameseBankNotificationParserTest` (8 tests — 14 mẫu VN + quốc tế + mẫu thật BNP Paribas `2.00 € / M. GIA PHAM`, số tiền Pháp `1 250,50 €` & chặn `Clé Digitale`)
   - [x] `FormatUtilsTest` (4 tests)
   - [x] `CurrencyConverterTest` (3 tests — quy đổi tỷ giá offline & làm tròn minor-unit)
   - [ ] `DailyTargetCalculationTest` & `CalculatorEvaluatorTest` (khi làm bàn phím máy tính)
@@ -113,7 +113,7 @@
 
 ### 3.1 Release Build & Distribution
 - [ ] **L-01** Tạo Release Keystore (lưu ngoài repo, tuyệt đối không commit!) và cấu hình signing cho `assembleRelease` / `bundleRelease`
-- [ ] **L-02** Chốt `versionCode`, `versionName` (`1.0.0`), icon/splash, tên ứng dụng chính thức
+- [/] **L-02** Chốt `versionCode`, `versionName` (`1.0.0`), icon/splash (**đã hoàn thiện App Icon & Animated Splash 60fps linh vật PocketFrog trên nền `#1F4E3D`**), tên ứng dụng chính thức
 - [ ] **L-03** Kiểm tra sao lưu/khôi phục JSON hoạt động ổn định trên bản Release
 - [ ] **L-04** Build file Release APK (cho cài trực tiếp) & AAB (nếu đưa lên Google Play Internal Testing)
 - [ ] **L-05** Smoke test cài mới hoàn toàn (Clean Install) trên thiết bị thật

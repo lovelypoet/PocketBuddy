@@ -78,6 +78,15 @@ class PocketBuddyViewModel(
     val onboardingCompleted: StateFlow<Boolean?> = preferences.onboardingCompleted
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val userName: StateFlow<String> = preferences.userName
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    val financialGoals: StateFlow<Set<String>> = preferences.financialGoals
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    val cycleStartDay: StateFlow<Int> = preferences.cycleStartDay
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 1)
+
     val accountsWithBalances: StateFlow<List<AccountWithBalance>> = repository
         .observeAccountsWithBalances()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -287,18 +296,26 @@ class PocketBuddyViewModel(
     }
 
     fun completeOnboarding(
+        userName: String,
+        financialGoals: Set<String>,
+        cycleStartDay: Int,
         chosenBaseCurrency: String,
         wallets: List<AccountEntity>,
         enableNotificationListener: Boolean
     ) {
         viewModelScope.launch {
+            preferences.setUserProfile(userName, financialGoals, cycleStartDay)
             preferences.setBaseCurrency(chosenBaseCurrency)
             preferences.setBankListenerEnabled(enableNotificationListener)
             if (wallets.isNotEmpty()) {
                 repository.applyOnboardingWallets(wallets)
             }
             preferences.setOnboardingCompleted(true)
-            _snackbarMessages.tryEmit("Chào mừng bạn đến với PocketBuddy!")
+            val greeting = userName.trim().takeIf { it.isNotEmpty() }
+            _snackbarMessages.tryEmit(
+                if (greeting != null) "Chào mừng $greeting đến với PocketBuddy!"
+                else "Chào mừng bạn đến với PocketBuddy!"
+            )
         }
     }
 

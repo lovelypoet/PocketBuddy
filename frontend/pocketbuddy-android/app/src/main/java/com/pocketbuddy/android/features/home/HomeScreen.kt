@@ -54,7 +54,9 @@ import com.pocketbuddy.android.app.theme.LocalFinanceColors
 import com.pocketbuddy.android.app.theme.PocketCream
 import com.pocketbuddy.android.app.theme.PocketForest
 import com.pocketbuddy.android.app.theme.PocketSage
+import com.pocketbuddy.android.components.FrogMood
 import com.pocketbuddy.android.components.PocketCard
+import com.pocketbuddy.android.components.PocketFrogEmptyStateCard
 import com.pocketbuddy.android.components.TransactionRow
 import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
@@ -73,6 +75,7 @@ fun HomeScreen(
     accountsWithBalances: List<AccountWithBalance>,
     todayTransactions: List<TransactionDetail>,
     pendingCount: Int,
+    financialGoals: Set<String> = emptySet(),
     onParseQuickAdd: (String) -> QuickAddParseResult,
     onSaveQuickAdd: (QuickAddParseResult) -> Unit,
     onEditQuickAdd: (QuickAddParseResult) -> Unit,
@@ -430,13 +433,17 @@ fun HomeScreen(
 
         if (todayTransactions.isEmpty()) {
             item(key = "home_today_empty") {
-                PocketCard {
-                    Text(
-                        text = "Hôm nay chưa có giao dịch nào. Gõ nhanh ở thanh trên hoặc bấm nút + để ghi khoản đầu tiên.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                val goalHint = when {
+                    "SAVE_MORE" in financialGoals -> "Khởi đầu mới thật nhẹ nhàng! Từng bước nhỏ hôm nay tạo nên tương lai lớn."
+                    "MANAGE_BUDGET" in financialGoals -> "Hôm nay ví vẫn nguyên vẹn! Gõ nhanh ở thanh trên hoặc bấm + khi phát sinh chi tiêu."
+                    "MULTI_WALLET" in financialGoals -> "Gõ nhanh có cả VND lẫn EUR (VD: \"cafe 4.5€\") hoặc bấm + để ghi giao dịch đầu tiên."
+                    else -> "Một ngày mới sẵn sàng! Gõ nhanh ở thanh trên hoặc bấm nút + để ghi khoản đầu tiên."
                 }
+                PocketFrogEmptyStateCard(
+                    title = "Hôm nay chưa có giao dịch nào",
+                    subtitle = goalHint,
+                    mood = FrogMood.DETECTIVE
+                )
             }
         } else {
             items(
