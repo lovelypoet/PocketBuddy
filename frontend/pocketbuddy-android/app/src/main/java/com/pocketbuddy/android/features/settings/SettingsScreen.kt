@@ -9,8 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,14 +32,17 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.CurrencyExchange
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -69,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pocketbuddy.android.app.i18n.localizedLabel
@@ -85,7 +87,7 @@ import com.pocketbuddy.android.features.auth.AuthMode
 import com.pocketbuddy.android.services.BackupPreview
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     appLanguage: AppLanguage,
@@ -94,6 +96,8 @@ fun SettingsScreen(
     themeMode: ThemeMode,
     baseCurrency: String,
     exchangeRatesToVnd: Map<String, Double>,
+    exchangeRatesUpdatedAtMillis: Long = 0L,
+    isSyncingRates: Boolean = false,
     bankListenerEnabled: Boolean,
     debugLogEnabled: Boolean,
     categories: List<CategoryEntity>,
@@ -102,6 +106,7 @@ fun SettingsScreen(
     onThemeModeChange: (ThemeMode) -> Unit,
     onBaseCurrencyChange: (String) -> Unit,
     onExchangeRateChange: (String, Double) -> Unit,
+    onRefreshExchangeRates: () -> Unit = {},
     onBankListenerEnabledChange: (Boolean) -> Unit,
     onDebugLogEnabledChange: (Boolean) -> Unit,
     onSaveCategory: (
@@ -214,12 +219,11 @@ fun SettingsScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = tr(
-                                "Chu kỳ tháng từ ngày $cycleStartDay · chạm để chỉnh sửa",
-                                "Monthly cycle starts on day $cycleStartDay · tap to edit"
-                            ),
+                            text = tr("Chu kỳ từ ngày $cycleStartDay", "Cycle starts day $cycleStartDay"),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Icon(
@@ -255,17 +259,18 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = tr("Tài khoản & Đồng bộ đám mây", "Account & cloud sync"),
+                            text = tr("Tài khoản & Đồng bộ", "Account & Sync"),
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = tr(
-                                "Đăng nhập qua SĐT, Email, Facebook hoặc Gmail",
-                                "Sign in with Phone, Email, Facebook, or Gmail"
-                            ),
+                            text = tr("SĐT, Email, Facebook, Gmail", "Phone, Email, Facebook, Gmail"),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -311,21 +316,11 @@ fun SettingsScreen(
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = tr("Ngôn ngữ", "Language"),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = tr(
-                                "Chuyển đổi tức thì giữa Tiếng Việt & English",
-                                "Switch instantly between Vietnamese & English"
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = tr("Ngôn ngữ", "Language"),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 Surface(
@@ -411,7 +406,9 @@ fun SettingsScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                         color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -421,72 +418,154 @@ fun SettingsScreen(
             }
         }
 
-        // 4. Base Currency & Offline Exchange Rates
+        // 4. Base Currency & Daily Auto-Synced Exchange Rates
         item(key = "settings_currency") {
-            PocketCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.CurrencyExchange,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = tr("Tiền tệ chính & Tỷ giá offline", "Primary currency & offline rates"),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+            val rateStatusLabel = remember(exchangeRatesUpdatedAtMillis, appLanguage) {
+                if (exchangeRatesUpdatedAtMillis <= 0L) {
+                    appLanguage.tr("Mặc định", "Default")
+                } else {
+                    val updatedDate = FormatUtils.toLocalDate(exchangeRatesUpdatedAtMillis)
+                    if (updatedDate == java.time.LocalDate.now()) {
+                        appLanguage.tr("Hôm nay", "Today")
+                    } else {
+                        String.format("%02d/%02d", updatedDate.dayOfMonth, updatedDate.monthValue)
+                    }
                 }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = tr(
-                        "Mỗi ví giữ nguyên đơn vị riêng (VD: SHB dùng VND, BNP Paribas dùng EUR); Tổng tài sản & Tổng quan quy đổi về tiền tệ chính.",
-                        "Each wallet keeps its own currency (e.g., VND, EUR, USD); total assets and overview auto-convert to your primary currency."
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            }
+            val eurVnd = (exchangeRatesToVnd["EUR"] ?: 27500.0).toLong()
+            val usdVnd = (exchangeRatesToVnd["USD"] ?: 25500.0).toLong()
+
+            PocketCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.CurrencyExchange,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = tr("Tiền tệ & Tỷ giá", "Currency & Rates"),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                    ) {
+                        Text(
+                            text = rateStatusLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(10.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+
+                // Clean single-row 5-currency bar (no orphan JPY on row 2!)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     SupportedCurrencies.all.forEach { curr ->
                         val selected = baseCurrency == curr.code
                         Surface(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
+                                .weight(1f)
+                                .clip(RoundedCornerShape(11.dp))
                                 .clickable { onBaseCurrencyChange(curr.code) },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(11.dp),
                             color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                             border = BorderStroke(
                                 width = if (selected) 1.5.dp else 1.dp,
                                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
                             )
                         ) {
-                            Text(
-                                text = "${curr.code} (${curr.symbol})",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                            )
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = curr.code,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
+
                 Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = { showRatesSheet = true },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+
+                Text(
+                    text = "1 EUR = ${FormatUtils.formatVnd(eurVnd)}  ·  1 USD = ${FormatUtils.formatVnd(usdVnd)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        tr(
-                            "Chỉnh tỷ giá (1 EUR = ${FormatUtils.formatVnd((exchangeRatesToVnd["EUR"] ?: 27500.0).toLong())})",
-                            "Edit rates (1 EUR = ${FormatUtils.formatVnd((exchangeRatesToVnd["EUR"] ?: 27500.0).toLong())})"
+                    Button(
+                        onClick = onRefreshExchangeRates,
+                        enabled = !isSyncingRates,
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1.35f)
+                            .height(44.dp)
+                    ) {
+                        if (isSyncingRates) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        } else {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isSyncingRates) tr("Đang tải...", "Updating...") else tr("Cập nhật tỷ giá", "Refresh rates"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
                         )
-                    )
+                    }
+                    OutlinedButton(
+                        onClick = { showRatesSheet = true },
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                    ) {
+                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = tr("Chỉnh tay", "Edit"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -515,17 +594,20 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = tr("Quản lý danh mục Thu / Chi", "Manage categories"),
+                            text = tr("Quản lý danh mục", "Categories"),
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
                         Text(
                             text = tr(
-                                "Hiện có ${categories.size} danh mục · thêm, đổi tên, icon & màu sắc",
-                                "${categories.size} categories · add, rename, customize icons & colors"
+                                "${categories.size} danh mục Thu / Chi",
+                                "${categories.size} income & expense categories"
                             ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Icon(
@@ -541,7 +623,7 @@ fun SettingsScreen(
         item(key = "settings_bank") {
             PocketCard {
                 Text(
-                    text = tr("Tự động đọc thông báo ngân hàng", "Bank notification reader"),
+                    text = tr("Thông báo ngân hàng", "Bank notifications"),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -553,17 +635,17 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            tr("Lắng nghe biến động số dư", "Listen for balance alerts"),
+                            tr("Đọc biến động số dư", "Balance alerts"),
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
                         )
                         Text(
-                            tr(
-                                "Đẩy giao dịch mới vào Hộp thư chờ duyệt (không tự ý ghi đè)",
-                                "Sends new bank alerts to Bank Inbox for review (never auto-posts)"
-                            ),
+                            tr("Đưa vào Hộp thư chờ duyệt", "Send to Bank Inbox"),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Switch(
@@ -587,17 +669,17 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            tr("Ghi nhật ký Debug thông báo", "Notification debug log"),
+                            tr("Nhật ký thông báo", "Notification log"),
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
                         )
                         Text(
-                            tr(
-                                "Lưu 60 thông báo gần nhất trên máy để kiểm tra mẫu Regex",
-                                "Keep last 60 alerts locally to verify parser matching"
-                            ),
+                            tr("Lưu 60 tin gần nhất", "Keep last 60 alerts"),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Switch(
@@ -619,7 +701,10 @@ fun SettingsScreen(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(tr("Mở quyền truy cập thông báo (Android)", "Open Android Notification Access"))
+                    Text(
+                        text = tr("Cấp quyền đọc thông báo", "Notification access"),
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -628,18 +713,9 @@ fun SettingsScreen(
         item(key = "settings_backup") {
             PocketCard {
                 Text(
-                    text = tr("Sao lưu & Khôi phục dữ liệu (JSON)", "Backup & Restore (JSON)"),
+                    text = tr("Sao lưu & Khôi phục (JSON)", "Backup & Restore (JSON)"),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = tr(
-                        "Toàn bộ dữ liệu tài chính chỉ lưu cục bộ trong SQLite trên điện thoại của bạn.",
-                        "All your financial data stays strictly in local SQLite storage on your phone."
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
@@ -655,7 +731,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Rounded.Backup, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(tr("Xuất JSON", "Export JSON"), fontWeight = FontWeight.SemiBold)
+                        Text(tr("Xuất JSON", "Export JSON"), fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                     OutlinedButton(
                         onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
@@ -666,7 +742,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(tr("Khôi phục", "Restore"), fontWeight = FontWeight.SemiBold)
+                        Text(tr("Khôi phục", "Restore"), fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
             }
@@ -676,18 +752,9 @@ fun SettingsScreen(
         item(key = "settings_about") {
             PocketCard {
                 Text(
-                    text = "PocketBuddy Android v1.0.0",
+                    text = "PocketBuddy v1.0.0",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = tr(
-                        "Quản lý thu chi cá nhân đa ví & đa tiền tệ Offline-first · Kotlin & Jetpack Compose.",
-                        "Offline-first multi-wallet & multi-currency personal finance · Kotlin & Jetpack Compose."
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedButton(
@@ -697,7 +764,10 @@ fun SettingsScreen(
                 ) {
                     Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(tr("Mở lại hướng dẫn thiết lập (Onboarding)", "Reopen setup guide (Onboarding)"))
+                    Text(
+                        text = tr("Mở lại hướng dẫn thiết lập", "Reopen setup guide"),
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -954,17 +1024,15 @@ private fun ExchangeRatesSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = tr("Tỷ giá quy đổi offline", "Offline exchange rates"),
+                        text = tr("Tỷ giá quy đổi", "Exchange rates"),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = tr(
-                            "Giá trị quy đổi 1 đơn vị ngoại tệ sang VND",
-                            "Conversion value of 1 foreign currency unit to VND"
-                        ),
+                        text = tr("1 đơn vị ngoại tệ sang VND", "1 foreign unit to VND"),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
                 }
                 IconButton(onClick = onDismiss) {

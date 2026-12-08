@@ -171,6 +171,14 @@ fun DonutSpendingChart(
                         useCenter = false,
                         style = stroke
                     )
+                } else if (breakdown.size == 1) {
+                    drawArc(
+                        color = Color(breakdown[0].category.colorHex),
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        style = stroke
+                    )
                 } else {
                     var startAngle = -90f
                     breakdown.forEach { slice ->

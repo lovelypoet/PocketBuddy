@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -33,6 +34,7 @@ class UserPreferencesStore(private val context: Context) {
         val RATE_USD_TO_VND = doublePreferencesKey("rate_usd_to_vnd")
         val RATE_GBP_TO_VND = doublePreferencesKey("rate_gbp_to_vnd")
         val RATE_JPY_TO_VND = doublePreferencesKey("rate_jpy_to_vnd")
+        val RATES_UPDATED_AT_MILLIS = longPreferencesKey("rates_updated_at_millis")
     }
 
     val appLanguage: Flow<AppLanguage> = context.dataStore.data.map { prefs ->
@@ -82,6 +84,10 @@ class UserPreferencesStore(private val context: Context) {
         )
     }
 
+    val exchangeRatesUpdatedAtMillis: Flow<Long> = context.dataStore.data.map { prefs ->
+        prefs[Keys.RATES_UPDATED_AT_MILLIS] ?: 0L
+    }
+
     suspend fun setAppLanguage(language: AppLanguage) {
         context.dataStore.edit { it[Keys.APP_LANGUAGE] = language.code }
     }
@@ -123,6 +129,16 @@ class UserPreferencesStore(private val context: Context) {
                 "GBP" -> prefs[Keys.RATE_GBP_TO_VND] = rateToVnd
                 "JPY" -> prefs[Keys.RATE_JPY_TO_VND] = rateToVnd
             }
+        }
+    }
+
+    suspend fun setAllExchangeRatesToVnd(rates: Map<String, Double>, updatedAtMillis: Long) {
+        context.dataStore.edit { prefs ->
+            rates["EUR"]?.takeIf { it > 0.0 }?.let { prefs[Keys.RATE_EUR_TO_VND] = it }
+            rates["USD"]?.takeIf { it > 0.0 }?.let { prefs[Keys.RATE_USD_TO_VND] = it }
+            rates["GBP"]?.takeIf { it > 0.0 }?.let { prefs[Keys.RATE_GBP_TO_VND] = it }
+            rates["JPY"]?.takeIf { it > 0.0 }?.let { prefs[Keys.RATE_JPY_TO_VND] = it }
+            prefs[Keys.RATES_UPDATED_AT_MILLIS] = updatedAtMillis
         }
     }
 }

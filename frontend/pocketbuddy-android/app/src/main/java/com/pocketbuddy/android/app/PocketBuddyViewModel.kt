@@ -34,6 +34,7 @@ import com.pocketbuddy.android.domain.parser.ReceiptOcrParser
 import com.pocketbuddy.android.domain.parser.ReceiptParseResult
 import com.pocketbuddy.android.domain.parser.VietnameseQuickAddParser
 import com.pocketbuddy.android.services.BackupPreview
+import com.pocketbuddy.android.services.ExchangeRateSyncService
 import com.pocketbuddy.android.services.NotificationIngestionReport
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -44,6 +45,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -82,6 +84,16 @@ class PocketBuddyViewModel(
 
     val exchangeRatesToVnd: StateFlow<Map<String, Double>> = preferences.exchangeRatesToVnd
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SupportedCurrencies.defaultRatesToVnd)
+
+    val exchangeRatesUpdatedAtMillis: StateFlow<Long> = preferences.exchangeRatesUpdatedAtMillis
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+
+    private val _isSyncingRates = MutableStateFlow(false)
+    val isSyncingRates: StateFlow<Boolean> = _isSyncingRates.asStateFlow()
+
+    init {
+        autoSyncExchangeRatesIfStale()
+    }
 
     val onboardingCompleted: StateFlow<Boolean?> = preferences.onboardingCompleted
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -717,6 +729,49 @@ class PocketBuddyViewModel(
                     "Đã cập nhật tỷ giá 1 $currencyCode = ${FormatUtils.formatVnd(rateToVnd.toLong())}",
                     "Updated rate: 1 $currencyCode = ${FormatUtils.formatVnd(rateToVnd.toLong())}"
                 )
+            )
+        }
+    }
+
+    private fun autoSyncExchangeRatesIfStale() {
+        viewModelScope.launch {
+            val lastUpdated = preferences.exchangeRatesUpdatedAtMillis.first()
+            val staleThresholdMs = 24L * 60L * 60L * 1000L
+            if (System.currentTimeMillis() - lastUpdated >= staleThresholdMs) {
+                refreshExchangeRates(showFeedback = false)
+            }
+        }
+    }
+
+    fun refreshExchangeRates(showFeedback: Boolean = true) {
+        if (_isSyncingRates.value) return
+        viewModelScope.launch {
+            _isSyncingRates.value = true
+            val result = ExchangeRateSyncService.fetchLatestRatesToVnd()
+            _isSyncingRates.value = false
+            result.fold(
+                onSuccess = { rates ->
+                    preferences.setAllExchangeRatesToVnd(rates, System.currentTimeMillis())
+                    if (showFeedback) {
+                        val eurRate = (rates["EUR"] ?: 27500.0).toLong()
+                        _snackbarMessages.tryEmit(
+                            appLanguage.value.tr(
+                                "Đã cập nhật tỷ giá hôm nay (1 EUR = ${FormatUtils.formatVnd(eurRate)})",
+                                "Updated today's rates (1 EUR = ${FormatUtils.formatVnd(eurRate)})"
+                            )
+                        )
+                    }
+                },
+                onFailure = {
+                    if (showFeedback) {
+                        _snackbarMessages.tryEmit(
+                            appLanguage.value.tr(
+                                "Chưa tải được tỷ giá — đang dùng tỷ giá lưu trên máy",
+                                "Couldn't refresh rates — using saved offline rates"
+                            )
+                        )
+                    }
+                }
             )
         }
     }

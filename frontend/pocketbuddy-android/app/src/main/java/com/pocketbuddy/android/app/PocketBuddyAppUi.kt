@@ -44,7 +44,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -110,6 +113,8 @@ fun PocketBuddyAppUi(
     val cycleStartDay by viewModel.cycleStartDay.collectAsStateWithLifecycle()
     val baseCurrency by viewModel.baseCurrency.collectAsStateWithLifecycle()
     val exchangeRatesToVnd by viewModel.exchangeRatesToVnd.collectAsStateWithLifecycle()
+    val exchangeRatesUpdatedAtMillis by viewModel.exchangeRatesUpdatedAtMillis.collectAsStateWithLifecycle()
+    val isSyncingRates by viewModel.isSyncingRates.collectAsStateWithLifecycle()
     val selectedMonth by viewModel.selectedMonth.collectAsStateWithLifecycle()
     val overallPeriodMode by viewModel.overallPeriodMode.collectAsStateWithLifecycle()
     val selectedWeekStart by viewModel.selectedWeekStart.collectAsStateWithLifecycle()
@@ -239,6 +244,7 @@ fun PocketBuddyAppUi(
                 initialUserName = userName,
                 initialGoals = financialGoals,
                 initialCycleStartDay = cycleStartDay,
+                existingAccounts = accountsWithBalances.map { it.account },
                 onOpenAuth = { mode -> authOverlayMode = mode },
                 onFinish = { name, goals, cycleDay, currency, wallets, enableNoti, openFirstTx ->
                     viewModel.completeOnboarding(
@@ -352,13 +358,26 @@ fun PocketBuddyAppUi(
                     ) {
                         TopTab.entries.forEach { tab ->
                             val tabLabel = tab.label(appLanguage)
+                            val isSelected = currentRoute == tab.route
                             NavigationBarItem(
-                                selected = currentRoute == tab.route,
+                                selected = isSelected,
                                 onClick = { navigateToTab(tab.route) },
                                 icon = {
                                     Icon(tab.icon, contentDescription = tabLabel)
                                 },
-                                label = { Text(tabLabel, maxLines = 1) }
+                                label = {
+                                    Text(
+                                        text = tabLabel,
+                                        fontSize = 11.sp,
+                                        lineHeight = 13.sp,
+                                        letterSpacing = (-0.2).sp,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             )
                         }
                     }
@@ -556,6 +575,8 @@ fun PocketBuddyAppUi(
                         themeMode = themeMode,
                         baseCurrency = baseCurrency,
                         exchangeRatesToVnd = exchangeRatesToVnd,
+                        exchangeRatesUpdatedAtMillis = exchangeRatesUpdatedAtMillis,
+                        isSyncingRates = isSyncingRates,
                         bankListenerEnabled = bankListenerEnabled,
                         debugLogEnabled = debugLogEnabled,
                         categories = categories,
@@ -564,6 +585,7 @@ fun PocketBuddyAppUi(
                         onThemeModeChange = viewModel::setThemeMode,
                         onBaseCurrencyChange = viewModel::setBaseCurrency,
                         onExchangeRateChange = viewModel::setExchangeRateToVnd,
+                        onRefreshExchangeRates = { viewModel.refreshExchangeRates(showFeedback = true) },
                         onBankListenerEnabledChange = viewModel::setBankListenerEnabled,
                         onDebugLogEnabledChange = viewModel::setDebugLogEnabled,
                         onSaveCategory = viewModel::saveCategory,

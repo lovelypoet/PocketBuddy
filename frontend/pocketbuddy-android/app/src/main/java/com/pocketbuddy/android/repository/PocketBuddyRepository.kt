@@ -104,10 +104,39 @@ class PocketBuddyRepository(
         if (wallets.isEmpty()) return
         db.withTransaction {
             val existingTxCount = transactionDao.getAllOnce().size
-            if (existingTxCount == 0) {
+            val existingAccounts = accountDao.getAllOnce().filter { !it.isArchived }
+            val hasExistingIds = wallets.any { it.id > 0L }
+
+            if (existingTxCount == 0 && !hasExistingIds) {
                 accountDao.deleteAll()
+                accountDao.insertAll(wallets)
+            } else {
+                // On fresh setup (0 transactions), sync any currency/name edits on the seeded wallet
+                if (existingTxCount == 0) {
+                    val existingById = existingAccounts.associateBy { it.id }
+                    wallets.filter { it.id > 0L }.forEach { w ->
+                        val current = existingById[w.id]
+                        if (current != null && (current.currencyCode != w.currencyCode || current.name != w.name || current.initialBalance != w.initialBalance)) {
+                            accountDao.update(current.copy(name = w.name, currencyCode = w.currencyCode, initialBalance = w.initialBalance))
+                        }
+                    }
+                }
+                // Insert all genuinely new wallets created in Step 4 without duplicating existing ones
+                val existingKeys = existingAccounts.map {
+                    "${FormatUtils.normalizeVietnamese(it.name)}|${it.currencyCode.uppercase()}"
+                }.toMutableSet()
+                val newWallets = wallets.filter { w ->
+                    if (w.id > 0L) {
+                        false
+                    } else {
+                        val key = "${FormatUtils.normalizeVietnamese(w.name)}|${w.currencyCode.uppercase()}"
+                        existingKeys.add(key)
+                    }
+                }
+                if (newWallets.isNotEmpty()) {
+                    accountDao.insertAll(newWallets)
+                }
             }
-            accountDao.insertAll(wallets)
             if (categoryDao.count() == 0) {
                 categoryDao.insertAll(SeedData.defaultCategories)
             }

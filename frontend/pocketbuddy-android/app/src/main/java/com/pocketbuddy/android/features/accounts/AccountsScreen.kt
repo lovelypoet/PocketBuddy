@@ -301,19 +301,26 @@ fun AccountsScreen(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         val typeLabel = acc.type.localizedLabel()
-                        val alertPrefix = tr(" · Đọc TB: ", " · Alerts: ")
-                        Text(
-                            text = buildString {
-                                append("$typeLabel · ${acc.currencyCode}")
-                                if (matchedApp != null) {
-                                    append("$alertPrefix${matchedApp.displayName.substringBefore(" (")}")
-                                }
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = "$typeLabel · ${acc.currencyCode}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (matchedApp != null) {
+                                Icon(
+                                    imageVector = Icons.Rounded.NotificationsActive,
+                                    contentDescription = tr("Đang đọc thông báo", "Alerts enabled"),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                        }
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(horizontalAlignment = Alignment.End) {
@@ -334,18 +341,6 @@ fun AccountsScreen(
                     }
                 }
             }
-        }
-
-        item(key = "accounts_privacy_note") {
-            Text(
-                text = tr(
-                    "Các ví do bạn tự tạo và kiểm soát số dư hoàn toàn trên máy. PocketBuddy không kết nối hay đăng nhập vào tài khoản ngân hàng của bạn.",
-                    "Wallets are created and tracked 100% locally on your phone. PocketBuddy never connects or logs in to your bank accounts."
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-            )
         }
     }
 
@@ -393,10 +388,10 @@ fun AccountsScreen(
         val compatibleApps = remember(type) { SupportedVietnameseBanks.forWalletType(type) }
 
         val namePlaceholder = when (type) {
-            AccountType.CASH -> tr("Ví dụ: Tiền mặt, Quỹ đi chợ...", "e.g., Cash, Daily wallet...")
-            AccountType.BANK -> tr("Ví dụ: SHB, MB, BNP Paribas...", "e.g., BNP Paribas, Chase, SHB...")
-            AccountType.E_WALLET -> tr("Ví dụ: MoMo, ZaloPay, Revolut...", "e.g., Revolut, PayPal, MoMo...")
-            AccountType.CREDIT_CARD -> tr("Ví dụ: Thẻ Visa VIB, Mastercard...", "e.g., Visa Platinum, Amex...")
+            AccountType.CASH -> tr("VD: Tiền mặt, Quỹ chi tiêu...", "e.g., Cash, Daily wallet...")
+            AccountType.BANK -> tr("VD: Tài khoản ngân hàng...", "e.g., Main bank account...")
+            AccountType.E_WALLET -> tr("VD: Ví điện tử...", "e.g., Digital wallet...")
+            AccountType.CREDIT_CARD -> tr("VD: Thẻ tín dụng...", "e.g., Credit card...")
         }
 
         val balanceHelperText = when (type) {
