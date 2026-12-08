@@ -40,7 +40,7 @@
   - [x] Ngân sách tháng v2 (`BudgetsScreen`: thẻ Sage tổng quan còn lại, thanh `BudgetPacingBar` có vạch mốc hôm nay so sánh `% đã dùng` vs `% tháng`, mức chi/ngày, `BudgetEditorSheet` nền trắng với `LargeBalanceInputField` tự tách hàng nghìn + preset nhanh + lưới danh mục 3 cột + xác nhận xóa — Codex CLI Judge chấm **9,0/10**)
   - [x] Ví tự tạo đa tiền tệ (`VND/EUR/USD/GBP/JPY`, lưới loại ví 2×2, dropdown tiền tệ, Sticky Header/Footer — Codex UI Judge **9,1/10**) + Hộp thư hỗ trợ 14 mẫu VN + quốc tế (gồm SHB, BNP Paribas, Revolut, Wise)
   - [x] Tính năng **Đối soát số dư thực tế (`ReconcileWalletSheet`, `US-18`)** trong màn hình Ví (tự tính chênh lệch dư/thiếu, 2 chế độ `Tạo giao dịch điều chỉnh` vs `Cập nhật số dư ban đầu`, giao dịch atomic Room SQLite)
-- [x] **C-24** Màn hình **Cài đặt (Settings)** (Đổi Sáng/Tối/Hệ thống, bật/tắt Bank Listener & Debug Log, Quản lý danh mục riêng, Sao lưu/Khôi phục JSON)
+- [x] **C-24** Màn hình **Cài đặt (Settings) v2** (Chỉnh Hồ sơ & Chu kỳ tháng, Đổi Sáng/Tối/Hệ thống, bật/tắt Bank Listener & Debug Log với Switch tương phản rõ, Quản lý & Tùy chỉnh Danh mục đầy đủ 15 icon + 12 màu, sheet Tỷ giá offline nền trắng, Sao lưu/Khôi phục JSON kèm hộp thoại xem trước & xác nhận)
 - [ ] **C-25** Kiểm tra tương thích màn hình & font scaling (`360dp` compact, `412dp` standard, Dark Mode toàn bộ 7 màn hình, phóng chữ 130%–200%)
 - [-] **C-26** Kết nối API client wrapper & auto refresh token *(Giai đoạn 2 khi Backend `.NET 10` hoàn thiện API)*
 

@@ -27,6 +27,7 @@ import com.pocketbuddy.android.domain.model.TransactionSource
 import com.pocketbuddy.android.domain.model.TransactionType
 import com.pocketbuddy.android.domain.parser.QuickAddParseResult
 import com.pocketbuddy.android.domain.parser.VietnameseQuickAddParser
+import com.pocketbuddy.android.services.BackupPreview
 import com.pocketbuddy.android.services.NotificationIngestionReport
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -492,19 +493,36 @@ class PocketBuddyViewModel(
         }
     }
 
-    fun saveCategory(name: String, type: TransactionType, iconKey: String, colorHex: Long) {
+    fun saveCategory(
+        existing: CategoryEntity? = null,
+        name: String,
+        type: TransactionType,
+        iconKey: String,
+        colorHex: Long
+    ) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
         viewModelScope.launch {
-            repository.saveCategory(
+            val entity = if (existing != null) {
+                existing.copy(
+                    name = trimmed,
+                    iconKey = iconKey,
+                    colorHex = colorHex
+                )
+            } else {
                 CategoryEntity(
-                    name = name.trim(),
+                    name = trimmed,
                     type = type,
                     iconKey = iconKey,
                     colorHex = colorHex,
                     isDefault = false,
                     sortOrder = 99
                 )
+            }
+            repository.saveCategory(entity)
+            _snackbarMessages.tryEmit(
+                if (existing == null) "Đã thêm danh mục \"$trimmed\"" else "Đã cập nhật danh mục \"$trimmed\""
             )
-            _snackbarMessages.tryEmit("Đã thêm danh mục \"$name\"")
         }
     }
 
@@ -613,6 +631,19 @@ class PocketBuddyViewModel(
     fun setDebugLogEnabled(enabled: Boolean) {
         viewModelScope.launch { preferences.setDebugLogEnabled(enabled) }
     }
+
+    fun updateUserProfile(name: String, cycleStartDay: Int) {
+        viewModelScope.launch {
+            preferences.setUserProfile(
+                name = name,
+                goals = financialGoals.value,
+                cycleStartDay = cycleStartDay
+            )
+            _snackbarMessages.tryEmit("Đã cập nhật hồ sơ cá nhân")
+        }
+    }
+
+    fun inspectBackupJson(json: String): Result<BackupPreview> = container.backupService.inspectJson(json)
 
     suspend fun exportBackupJson(): String = container.backupService.exportJson()
 

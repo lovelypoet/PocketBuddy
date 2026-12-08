@@ -2,7 +2,7 @@
 
 > Cập nhật liên tục sau mỗi milestone hoặc mỗi lần phát hiện/sửa bug.
 > **Cập nhật gần nhất:** 2026-12-08
-> **Nhánh hiện tại:** `feat/android-budgets-reconcile` (tách từ `feat/android-transaction-editor-v2`)
+> **Nhánh hiện tại:** `feat/android-phase1-screens` (tách từ `feat/android-budgets-reconcile`)
 
 ---
 
@@ -10,8 +10,8 @@
 
 | Phase (theo PM Excel) | Tiến độ hiện tại | Trạng thái |
 | :--- | :--- | :---: |
-| **Phase 1 — Coding** | Hoàn thiện toàn bộ nhóm màn hình cốt lõi & Smart Experience (`README.md` `UC-01` → `UC-10` + `Reconciliation`): Room v2 đa tiền tệ, Onboarding 5 bước (Codex **9,0/10**), PocketFrog + Splash 60fps + Icon, Ví & Đối soát số dư (Codex **9,1/10**), Ngân sách v2 có vạch mốc tiến độ ngày (Codex **9,0/10**), Thêm giao dịch v2 + Máy tính 5×4 (Codex **8,8/10**), Hộp thư 14 ngân hàng. Còn lại: Nâng cấp UI Quản lý Danh mục (`UC-09`) + Hộp thư (`UC-08`) + Xác nhận Restore (`UC-10`), Dark Mode/Font scale (`C-25`), CI GitHub Actions (`C-04`), Code Review Gate (`C-31→C-37`). | `Đang thực hiện (~94%)` |
-| **Phase 2 — Testing & UAT** | Đã có **36/36 unit tests pass** (`QuickAdd: 9`, `BankParser: 8`, `FinanceCalculators: 6`, `Calculator: 5`, `FormatUtils: 4`, `CurrencyConverter: 4`, 0 compiler warnings) + chạy thật trên HONOR VKJ-NX9 + kiểm duyệt visual qua Codex CLI trên Pixel 7 Emulator. Chưa chạy Coverage ≥ 70%, Room integration test, UAT. | `Đang tiến hành (~35%)` |
+| **Phase 1 — Coding** | Hoàn thiện **100% toàn bộ màn hình & Use Cases (`UC-01` → `UC-10` + `Reconciliation`)** trên `README.md` (`origin/main`) đồng bộ Design System v2 (`#1F4E3D/#E4F2EB/#F5F8F6/#FFFFFF`): Onboarding 5 bước (9,0/10), Ví & Đối soát số dư (9,1/10), Ngân sách v2 tiến độ ngày (9,0/10), Thêm giao dịch v2 + Máy tính 5×4 (8,8/10), Hộp thư Ngân hàng v2, Quản lý & Tùy chỉnh Danh mục v2 (15 icon + 12 màu), Cài đặt Hồ sơ + Tỷ giá + Xác nhận Khôi phục JSON. Đã xác nhận **12/12 Full Phase-1 E2E PASS** (bắt & vá nóng `BUG-006`). | `Hoàn tất màn hình (~98%)` |
+| **Phase 2 — Testing & UAT** | Đã có **36/36 unit tests pass** (0 warnings) + **12/12 Full E2E Flow PASS** trên Android 15 Emulator + chạy thật trên HONOR VKJ-NX9 + kiểm duyệt visual toàn app qua Codex CLI. | `Đang tiến hành (~50%)` |
 | **Phase 3 — Launch** | Chờ hoàn tất Phase 1 & 2. | `Chưa bắt đầu (0%)` |
 
 ---
@@ -76,7 +76,16 @@
   - Sửa làm tròn phần trăm `BudgetProgress.percentInt` sang `roundToInt()` (`22,5% → 23%`); bỏ nút thùng rác dễ bấm nhầm trên thẻ danh mục và đưa vào `BudgetEditorSheet` kèm `AlertDialog` xác nhận.
   - Sheet `Tạo ngân sách danh mục` v2 nền trắng `#FFFFFF` dùng `LargeBalanceInputField`, preset nhanh (`500k/1tr/2tr/5tr`), lưới danh mục 3 cột và nút lưu theo tên danh mục.
 - **Kiểm duyệt độc lập Codex CLI Judge (2 vòng trên Android 15 Emulator):** **8,8/10 → 9,0/10** (`Ví + Đối soát: 9,1/10`, `Ngân sách trống: 9,1/10`, `Ngân sách tiến độ: 9,0/10`).
-- **Unit Tests & Build:** **36/36 passed**, 0 lỗi, **0 cảnh báo compiler**.
+- **Unit Tests & Build:** **36/36 passed**, 0 lỗi, **0 cảnh báo compiler**. Đã commit (`bb9178e`) & push lên `origin/feat/android-budgets-reconcile`.
+
+### 2026-12-08 — Milestone 7: Hoàn thiện 100% Màn hình Phase 1 (Gói 2) + Full E2E 12 kịch bản & Vá `BUG-006` (`feat/android-phase1-screens`)
+- **Quản lý & Tùy chỉnh Danh mục v2 (`features/settings/CategoryManagerSheet.kt`, `UC-09`):** Hỗ trợ đầy đủ Thêm · Sửa tên/biểu tượng/màu (15 biểu tượng không trùng lặp gồm Thú cưng, Thể thao, Du lịch, Tiết kiệm + 12 màu chọn) · Xóa danh mục tự tạo có xác nhận; ưu tiên hiện danh mục tự tạo ngay đầu danh sách.
+- **Cài đặt v2 (`features/settings/SettingsScreen.kt` + `BackupService.inspectJson`, `UC-10`):** Thêm chỉnh sửa **Hồ sơ & Chu kỳ tháng** (`ProfileEditorSheet`), nâng cấp sheet **Tỷ giá offline** nền trắng `#FFFFFF` (`1 EUR → VND` tự tách hàng nghìn), tăng tương phản `Switch` Tắt, và bổ sung **Hộp thoại xem trước & xác nhận trước khi Khôi phục JSON**.
+- **Hộp thư Ngân hàng v2 (`features/inbox/BankInboxScreen.kt`, `UC-08`):** Nâng cấp thẻ chờ duyệt & sheet Giả lập lên nền trắng `#FFFFFF`, dùng `AccountDropdownSelector`, `TransferWalletPairCard`, `CategoryIconGrid`, làm rõ `"Nhận lúc ..."` và nhắc kiểm tra ví nếu ngân hàng chưa gắn tự động.
+- **Full Phase-1 E2E Test (12 kịch bản `E2E-01 → E2E-12` trên Android 15 Emulator):**
+  - Bắt & vá nóng **`BUG-006` (Critical)**: `foreignAmountRegex` dùng `\b?` bị Android ART ICU từ chối (`PatternSyntaxException`) khi phân tích thông báo ngân hàng trên thiết bị Android thật — đã đổi sang `(?![A-Za-z])` và kiểm tra sạch toàn bộ codebase.
+  - Xác nhận **12/12 kịch bản E2E PASS · 0 crash · 0 logcat errors** xuyên suốt `Onboarding → Đa ví VND/EUR → Đối soát ví → Máy tính 5×4 → Thu nhập → Chuyển ví đa tiền tệ → Lọc giao dịch → Ngân sách tiến độ → Tổng quan Tuần/Tháng → Hộp thư ngân hàng (chặn OTP + duyệt giao dịch) → Tạo danh mục mới → Chỉnh Hồ sơ & Tỷ giá & Backup`.
+- **Codex CLI UI/UX Judge:** Chấm Gói 2 đạt **8,6/10** (Cài đặt **8,9/10**) và đã áp dụng trọn bộ 3 nhóm tinh chỉnh ngay trong bản build cuối.
 
 ---
 
@@ -89,13 +98,13 @@
 | **BUG-003** | 2026-12-07 | Dòng số ngày (`7..13`) phía dưới các cột `T2..CN` trong biểu đồ Tuần bị cắt nhẹ ở mép dưới do chiều cao khung cố định `148dp`. | `WeeklySpendingBarChart` | **Major** | **Fixed** | Tăng chiều cao khung lên `172dp`; đã chụp ảnh `ov_week_fixed.png` xác nhận hiển thị đủ 100%. |
 | **BUG-004** | 2026-12-07 | Máy ảo Android Emulator trên Windows/AMD Radeon báo `UpdateLayeredWindowIndirect failed` và `adb: device offline` sau khi khôi phục snapshot từ lần chạy ẩn `-no-window`. | Môi trường Emulator (`D:\Android\`) | **Major** | **Fixed** | Tắt `showDeviceFrame = no`, bật `hw.gpu.enabled = yes` (`angle_indirect`), xóa snapshot lệch, quy định bắt buộc dùng `-no-snapshot` khi chạy headless QA (đã ghi vào `RULES.md`). |
 | **BUG-005** | 2026-12-07 | Chưa có hộp thoại xác nhận trước khi xóa giao dịch trong `TransactionEditorSheet` (chạm nhầm biểu tượng thùng rác sẽ xóa ngay). | `TransactionEditorSheet` | **Minor** | **Fixed** | Đã thêm `AlertDialog` xác nhận xóa rõ ràng trước khi gọi `onDelete`. |
+| **BUG-006** | 2026-12-08 | `VietnameseBankNotificationParser.foreignAmountRegex` dùng lượng từ `\b?` — chạy pass trên OpenJDK JVM desktop nhưng ném `PatternSyntaxException` trên Android ART ICU khi thông báo ngân hàng đầu tiên đến (phát hiện bởi Full Phase-1 E2E test `E2E-10`). | `VietnameseBankNotificationParser` | **Critical** | **Fixed** | Đổi `\b?` thành negative lookahead `(?![A-Za-z])`, quét sạch toàn bộ codebase không còn `\b[?*+]`, verified qua `E2E-10` PASS trên Android 15 Emulator. |
 
 ---
 
 ## 4. Bước tiếp theo ngay bây giờ (Next Actions)
-1. **Commit & Push nhánh `feat/android-budgets-reconcile`** (sau khi người dùng duyệt).
-2. **Gói 2 (Chốt đồng bộ 100% UI/UX Phase 1 theo `README.md`):**
-   - `UC-09`: Nâng cấp **Quản lý danh mục** (hỗ trợ đủ Thêm · Sửa tên/icon/màu · Xóa trên nền trắng `#FFFFFF`).
-   - `UC-08`: Nâng cấp sheet duyệt trong **Hộp thư ngân hàng** (dùng `AccountDropdownSelector`, `TransferWalletPairCard`, `CategoryIconGrid`).
-   - `UC-10`: Thêm **Hộp thoại xác nhận trước khi Khôi phục JSON**, mục sửa **Tên hiển thị & Ngày chu kỳ**, và đồng bộ nền trắng sheet Tỷ giá trong `SettingsScreen`.
+1. **Commit & Push nhánh `feat/android-phase1-screens`** (chốt 100% màn hình & Full E2E Phase 1).
+2. **Xây dựng Song ngữ Tiếng Việt / English (Bilingual VI/EN):**
+   - Cho phép chọn ngôn ngữ ngay ở **Bước 1 Onboarding** và chuyển đổi tức thì bất cứ lúc nào trong **Cài đặt** (không cần khởi động lại app).
+   - Lưu `appLanguage` (`VI` / `EN`) vào `UserPreferencesStore`, bản địa hóa toàn bộ UI, nhãn danh mục mặc định, thông báo Snackbar và bộ `QuickAddParser` hỗ trợ cả tiếng Anh (`coffee 4.5€`, `salary 2000 usd`, `lunch 12€`)!
 3. **Final Quality Gate:** Dark Mode + Font scale 150% (`C-25`), GitHub Actions Android CI (`C-04`), và 7 cổng Code Review (`C-31 → C-37`).

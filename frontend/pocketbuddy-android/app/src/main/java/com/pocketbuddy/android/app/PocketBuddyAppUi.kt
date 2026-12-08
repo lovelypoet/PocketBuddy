@@ -429,19 +429,23 @@ fun PocketBuddyAppUi(
 
                 composable(ROUTE_SETTINGS) {
                     SettingsScreen(
+                        userName = userName,
+                        cycleStartDay = cycleStartDay,
                         themeMode = themeMode,
                         baseCurrency = baseCurrency,
                         exchangeRatesToVnd = exchangeRatesToVnd,
                         bankListenerEnabled = bankListenerEnabled,
                         debugLogEnabled = debugLogEnabled,
                         categories = categories,
+                        onUpdateUserProfile = viewModel::updateUserProfile,
                         onThemeModeChange = viewModel::setThemeMode,
                         onBaseCurrencyChange = viewModel::setBaseCurrency,
                         onExchangeRateChange = viewModel::setExchangeRateToVnd,
                         onBankListenerEnabledChange = viewModel::setBankListenerEnabled,
                         onDebugLogEnabledChange = viewModel::setDebugLogEnabled,
-                        onAddCategory = viewModel::saveCategory,
+                        onSaveCategory = viewModel::saveCategory,
                         onDeleteCategory = viewModel::deleteCategory,
+                        onInspectBackupJson = viewModel::inspectBackupJson,
                         onExportJson = viewModel::exportBackupJson,
                         onImportJson = viewModel::importBackupJson,
                         onReopenOnboarding = {

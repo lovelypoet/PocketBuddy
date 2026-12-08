@@ -198,8 +198,9 @@ object VietnameseBankNotificationParser {
     )
 
     // Foreign EUR/USD/GBP amounts: "-12,50 €", "2.00 €", "1 250,00 €", "€8.40", "19.90 EUR", "$25.00"
+    // Note: uses (?![A-Za-z]) instead of \b? because Android ART ICU regex forbids quantifiers on \b (BUG-006)
     private val foreignAmountRegex = Regex(
-        """(?i)([+-]?)\s*(?:(€|\$|£)\s*(\d{1,3}(?:[\s\u00A0,.]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)|(\d{1,3}(?:[\s\u00A0,.]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(€|eur|\$|usd|£|gbp))\b?"""
+        """(?i)([+-]?)\s*(?:(€|\$|£)\s*(\d{1,3}(?:[\s\u00A0,.]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)|(\d{1,3}(?:[\s\u00A0,.]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(€|eur|\$|usd|£|gbp))(?![A-Za-z])"""
     )
 
     // Removes remaining balance segment on the same line so we NEVER parse balance as transaction amount
