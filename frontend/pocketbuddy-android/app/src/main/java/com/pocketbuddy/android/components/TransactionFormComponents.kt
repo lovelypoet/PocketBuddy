@@ -1,5 +1,10 @@
 package com.pocketbuddy.android.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,13 +26,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.SwapVert
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +48,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pocketbuddy.android.app.i18n.localizedCategoryName
+import com.pocketbuddy.android.app.i18n.localizedLabel
+import com.pocketbuddy.android.app.i18n.localizedWalletName
+import com.pocketbuddy.android.app.i18n.tr
 import com.pocketbuddy.android.domain.CalcKey
 import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.AccountEntity
@@ -196,7 +203,7 @@ fun FinancialCalculatorKeypad(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
-                            text = if (hasOperator) "=" else "Xong",
+                            text = if (hasOperator) "=" else tr("Xong", "Done"),
                             fontSize = if (hasOperator) 24.sp else 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimary,
@@ -267,7 +274,7 @@ private fun CalcBackspaceButton(
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.Backspace,
-                contentDescription = "Xóa lùi",
+                contentDescription = tr("Xóa lùi", "Backspace"),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
@@ -276,52 +283,50 @@ private fun CalcBackspaceButton(
 }
 
 /**
- * Compact Material 3 Wallet Dropdown selector with CategoryBadge + currency pill.
- * Automatically suppresses redundant secondary type label when wallet name matches its type (e.g. "Tiền mặt").
+ * Inline expandable Wallet Selector with CategoryBadge, currency pill & Forest checkmark.
+ * Uses smooth inline expansion inside the card instead of PopupWindow/ExposedDropdownMenuBox
+ * so it never suffers from double-toggle or ModalBottomSheet popup clipping across Android OEMs.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountDropdownSelector(
     accounts: List<AccountEntity>,
     selectedAccountId: Long,
     onSelectAccount: (Long) -> Unit,
-    placeholder: String = "Chọn ví",
+    placeholder: String? = null,
     modifier: Modifier = Modifier
 ) {
+    val resolvedPlaceholder = placeholder ?: tr("Chọn ví", "Select wallet")
     var expanded by remember { mutableStateOf(false) }
     val selected = accounts.firstOrNull { it.id == selectedAccountId }
+    val canExpand = accounts.size > 1 || (accounts.isNotEmpty() && selected == null)
 
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { if (accounts.isNotEmpty()) expanded = !expanded },
-        modifier = modifier.fillMaxWidth()
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = if (expanded) 1.5.dp else 1.dp,
+            color = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+        )
     ) {
-        Surface(
-            modifier = Modifier
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(enabled = accounts.isNotEmpty()) { expanded = !expanded },
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(
-                width = if (expanded) 1.5.dp else 1.dp,
-                color = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-            )
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(enabled = canExpand) { expanded = !expanded }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (selected != null) {
-                    val showTypeSubtitle = !selected.name.trim().equals(selected.type.displayNameVi.trim(), ignoreCase = true)
+                    val walletLabel = localizedWalletName(selected.name)
+                    val typeLabel = selected.type.localizedLabel()
+                    val showTypeSubtitle = !walletLabel.trim().equals(typeLabel.trim(), ignoreCase = true)
                     CategoryBadge(iconKey = selected.iconKey, colorHex = selected.colorHex, size = 32.dp)
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = selected.name,
+                            text = walletLabel,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -329,7 +334,7 @@ fun AccountDropdownSelector(
                         )
                         if (showTypeSubtitle) {
                             Text(
-                                text = selected.type.displayNameVi,
+                                text = typeLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -349,46 +354,62 @@ fun AccountDropdownSelector(
                     }
                 } else {
                     Text(
-                        text = placeholder,
+                        text = resolvedPlaceholder,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (canExpand) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = if (expanded) tr("Thu gọn danh sách ví", "Collapse wallets") else tr("Mở danh sách ví", "Expand wallets"),
+                        tint = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
-        }
 
-        ExposedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            modifier = Modifier.background(MaterialTheme.colorScheme.surface)
-        ) {
-            accounts.forEach { acc ->
-                val isSelected = acc.id == selectedAccountId
-                val showTypeSubtitle = !acc.name.trim().equals(acc.type.displayNameVi.trim(), ignoreCase = true)
-                DropdownMenuItem(
-                    text = {
+            AnimatedVisibility(
+                visible = expanded && accounts.isNotEmpty(),
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    accounts.forEachIndexed { idx, acc ->
+                        val isSelected = acc.id == selectedAccountId
+                        val accLabel = localizedWalletName(acc.name)
+                        val accTypeLabel = acc.type.localizedLabel()
+                        val showTypeSubtitle = !accLabel.trim().equals(accTypeLabel.trim(), ignoreCase = true)
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                    else MaterialTheme.colorScheme.surface
+                                )
+                                .clickable {
+                                    onSelectAccount(acc.id)
+                                    expanded = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             CategoryBadge(iconKey = acc.iconKey, colorHex = acc.colorHex, size = 30.dp)
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = acc.name,
+                                    text = accLabel,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 if (showTypeSubtitle) {
                                     Text(
-                                        text = acc.type.displayNameVi,
+                                        text = accTypeLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -400,13 +421,24 @@ fun AccountDropdownSelector(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
+                            if (isSelected) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = tr("Đang chọn", "Selected"),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
-                    },
-                    onClick = {
-                        onSelectAccount(acc.id)
-                        expanded = false
+                        if (idx < accounts.lastIndex) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                modifier = Modifier.padding(horizontal = 12.dp)
+                            )
+                        }
                     }
-                )
+                }
             }
         }
     }
@@ -437,7 +469,7 @@ fun TransferWalletPairCard(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = "Từ ví",
+                text = tr("Từ ví", "From wallet"),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -447,7 +479,7 @@ fun TransferWalletPairCard(
                 accounts = accounts,
                 selectedAccountId = fromAccountId,
                 onSelectAccount = onSelectFrom,
-                placeholder = "Chọn ví nguồn"
+                placeholder = tr("Chọn ví nguồn", "Select source wallet")
             )
 
             Row(
@@ -458,17 +490,18 @@ fun TransferWalletPairCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Đến ví",
+                    text = tr("Đến ví", "To wallet"),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 if (accounts.size >= 2) {
+                    val swapCd = tr("Đổi ví nguồn và ví nhận", "Swap source and destination wallets")
                     Surface(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
                             .clickable(onClick = onSwap)
-                            .semantics { contentDescription = "Đổi ví nguồn và ví nhận" },
+                            .semantics { contentDescription = swapCd },
                         shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
@@ -485,7 +518,7 @@ fun TransferWalletPairCard(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "Đảo chiều",
+                                text = tr("Đảo chiều", "Swap"),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -496,7 +529,10 @@ fun TransferWalletPairCard(
             }
             if (accounts.size < 2) {
                 Text(
-                    text = "Bạn cần tạo ít nhất 2 ví trong mục Ví để thực hiện chuyển ví.",
+                    text = tr(
+                        "Bạn cần tạo ít nhất 2 ví trong mục Ví để thực hiện chuyển ví.",
+                        "Create at least 2 wallets in the Wallets tab to make a transfer."
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
@@ -505,7 +541,7 @@ fun TransferWalletPairCard(
                     accounts = accounts.filter { it.id != fromAccountId },
                     selectedAccountId = toAccountId,
                     onSelectAccount = onSelectTo,
-                    placeholder = "Chọn ví đích"
+                    placeholder = tr("Chọn ví đích", "Select destination wallet")
                 )
             }
         }
@@ -563,7 +599,7 @@ fun CategoryIconGrid(
                             if (selected) {
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = "Đã chọn",
+                                    contentDescription = tr("Đã chọn", "Selected"),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
@@ -585,7 +621,7 @@ fun CategoryIconGrid(
                                     size = 28.dp
                                 )
                                 Text(
-                                    text = cat.name,
+                                    text = localizedCategoryName(cat.name),
                                     fontSize = 11.5.sp,
                                     lineHeight = 14.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,

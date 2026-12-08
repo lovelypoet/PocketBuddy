@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Balance
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -65,6 +66,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pocketbuddy.android.app.i18n.LocalAppLanguage
+import com.pocketbuddy.android.app.i18n.localizedLabel
+import com.pocketbuddy.android.app.i18n.localizedWalletName
+import com.pocketbuddy.android.app.i18n.tr
 import com.pocketbuddy.android.app.theme.LocalFinanceColors
 import com.pocketbuddy.android.components.CategoryBadge
 import com.pocketbuddy.android.components.CurrencyDropdownField
@@ -73,6 +78,8 @@ import com.pocketbuddy.android.components.LargeBalanceInputField
 import com.pocketbuddy.android.components.PocketCard
 import com.pocketbuddy.android.components.WalletTypeGrid2x2
 import com.pocketbuddy.android.domain.CurrencyConverter
+import com.pocketbuddy.android.domain.LocalizedNames
+import com.pocketbuddy.android.domain.ReconcileStrategy
 import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.AccountEntity
 import com.pocketbuddy.android.domain.model.AccountType
@@ -95,10 +102,20 @@ fun AccountsScreen(
         linkedPackageName: String?
     ) -> Unit,
     onArchiveAccount: (Long) -> Unit,
+    onReconcileAccount: (
+        accountId: Long,
+        accountName: String,
+        currencyCode: String,
+        targetBalanceMinor: Long,
+        strategy: ReconcileStrategy,
+        note: String?
+    ) -> Unit = { _, _, _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var showCreateSheet by remember { mutableStateOf(false) }
+    var reconcileAccountId by remember { mutableStateOf<Long?>(null) }
+    var showReconcileSheet by remember { mutableStateOf(false) }
 
     val totalInBaseCurrency = remember(accountsWithBalances, baseCurrency, exchangeRatesToVnd) {
         accountsWithBalances.sumOf { item ->
@@ -123,6 +140,7 @@ fun AccountsScreen(
     }
 
     val financeColors = LocalFinanceColors.current
+    val lang = LocalAppLanguage.current
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -144,41 +162,31 @@ fun AccountsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Tổng tài sản",
+                                text = tr("Tổng tài sản", "Total assets"),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                             )
+                            val walletCountLabel = tr(
+                                "${accountsWithBalances.size} ví",
+                                if (accountsWithBalances.size == 1) "1 wallet" else "${accountsWithBalances.size} wallets"
+                            )
                             Text(
                                 text = if (hasForeignCurrency) {
-                                    "${accountsWithBalances.size} ví · quy đổi $baseCurrency"
+                                    tr(
+                                        "$walletCountLabel · quy đổi $baseCurrency",
+                                        "$walletCountLabel · converted to $baseCurrency"
+                                    )
                                 } else {
-                                    "${accountsWithBalances.size} ví · $baseCurrency"
+                                    "$walletCountLabel · $baseCurrency"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.68f)
                             )
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Button(
-                            onClick = { showCreateSheet = true },
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Thêm ví",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
                         text = CurrencyConverter.formatMoney(totalInBaseCurrency, baseCurrency),
@@ -193,12 +201,76 @@ fun AccountsScreen(
                     if (hasForeignCurrency && nonZeroTotalsByCurrency.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Theo tiền tệ: " + nonZeroTotalsByCurrency.entries.joinToString("  ·  ") { (code, sum) ->
+                            text = tr("Theo tiền tệ: ", "By currency: ") + nonZeroTotalsByCurrency.entries.joinToString("  ·  ") { (code, sum) ->
                                 CurrencyConverter.formatMoney(sum, code)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
                         )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = { showCreateSheet = true },
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = tr("Thêm ví", "Add wallet"),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        if (accountsWithBalances.isNotEmpty()) {
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        reconcileAccountId = accountsWithBalances.firstOrNull()?.account?.id
+                                        showReconcileSheet = true
+                                    },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Balance,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = tr("Đối soát", "Reconcile"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -221,25 +293,34 @@ fun AccountsScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = acc.name,
+                            text = localizedWalletName(acc.name),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = buildString {
-                                append("${acc.type.displayNameVi} · ${acc.currencyCode}")
-                                if (matchedApp != null) {
-                                    append(" · Đọc TB: ${matchedApp.displayName.substringBefore(" (")}")
-                                }
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        val typeLabel = acc.type.localizedLabel()
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = "$typeLabel · ${acc.currencyCode}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (matchedApp != null) {
+                                Icon(
+                                    imageVector = Icons.Rounded.NotificationsActive,
+                                    contentDescription = tr("Đang đọc thông báo", "Alerts enabled"),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                        }
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(horizontalAlignment = Alignment.End) {
@@ -261,15 +342,15 @@ fun AccountsScreen(
                 }
             }
         }
+    }
 
-        item(key = "accounts_privacy_note") {
-            Text(
-                text = "Các ví do bạn tự tạo và kiểm soát số dư hoàn toàn trên máy. PocketBuddy không kết nối hay đăng nhập vào tài khoản ngân hàng của bạn.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-            )
-        }
+    if (showReconcileSheet && accountsWithBalances.isNotEmpty()) {
+        ReconcileWalletSheet(
+            accountsWithBalances = accountsWithBalances,
+            initialAccountId = reconcileAccountId,
+            onDismiss = { showReconcileSheet = false },
+            onConfirmReconcile = onReconcileAccount
+        )
     }
 
     if (showCreateSheet || editingAccount != null) {
@@ -284,7 +365,9 @@ fun AccountsScreen(
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val scrollState = rememberScrollState()
 
-        var name by remember(current) { mutableStateOf(current?.name.orEmpty()) }
+        var name by remember(current, lang) {
+            mutableStateOf(current?.let { LocalizedNames.walletName(it.name, lang) }.orEmpty())
+        }
         var type by remember(current) { mutableStateOf(current?.type ?: defaultNewType) }
         var currencyCode by remember(current) { mutableStateOf(current?.currencyCode ?: baseCurrency) }
         var initialBalanceText by remember(current) {
@@ -305,21 +388,24 @@ fun AccountsScreen(
         val compatibleApps = remember(type) { SupportedVietnameseBanks.forWalletType(type) }
 
         val namePlaceholder = when (type) {
-            AccountType.CASH -> "Ví dụ: Tiền mặt, Quỹ đi chợ..."
-            AccountType.BANK -> "Ví dụ: SHB, MB, BNP Paribas..."
-            AccountType.E_WALLET -> "Ví dụ: MoMo, ZaloPay, Revolut..."
-            AccountType.CREDIT_CARD -> "Ví dụ: Thẻ Visa VIB, Mastercard..."
+            AccountType.CASH -> tr("VD: Tiền mặt, Quỹ chi tiêu...", "e.g., Cash, Daily wallet...")
+            AccountType.BANK -> tr("VD: Tài khoản ngân hàng...", "e.g., Main bank account...")
+            AccountType.E_WALLET -> tr("VD: Ví điện tử...", "e.g., Digital wallet...")
+            AccountType.CREDIT_CARD -> tr("VD: Thẻ tín dụng...", "e.g., Credit card...")
         }
 
         val balanceHelperText = when (type) {
-            AccountType.CREDIT_CARD -> "Nhập số âm nếu thẻ đang có dư nợ (VD: -2.000.000)"
+            AccountType.CREDIT_CARD -> tr(
+                "Nhập số âm nếu thẻ đang có dư nợ (VD: -2.000.000)",
+                "Use a negative value if the card carries a balance (e.g., -250)"
+            )
             else -> null
         }
 
         val parserSectionTitle = when (type) {
-            AccountType.BANK -> "Đọc thông báo ngân hàng"
-            AccountType.E_WALLET -> "Đọc thông báo ví điện tử"
-            AccountType.CREDIT_CARD -> "Đọc thông báo biến động thẻ"
+            AccountType.BANK -> tr("Đọc thông báo ngân hàng", "Parse bank notifications")
+            AccountType.E_WALLET -> tr("Đọc thông báo ví điện tử", "Parse e-wallet notifications")
+            AccountType.CREDIT_CARD -> tr("Đọc thông báo biến động thẻ", "Parse card alert notifications")
             AccountType.CASH -> ""
         }
 
@@ -350,7 +436,7 @@ fun AccountsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (current == null) "Thêm ví mới" else "Chỉnh sửa ví",
+                            text = if (current == null) tr("Thêm ví mới", "Add new wallet") else tr("Chỉnh sửa ví", "Edit wallet"),
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -358,9 +444,9 @@ fun AccountsScreen(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = if (current == null) {
-                                "Quản lý tài chính theo cách của bạn."
+                                tr("Quản lý tài chính theo cách của bạn.", "Track balances across currencies your way.")
                             } else {
-                                "Cập nhật tên, loại ví hoặc số dư ban đầu."
+                                tr("Cập nhật tên, loại ví hoặc số dư ban đầu.", "Update name, wallet type, or starting balance.")
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -370,7 +456,7 @@ fun AccountsScreen(
                         IconButton(onClick = { showArchiveConfirm = true }) {
                             Icon(
                                 imageVector = Icons.Rounded.Delete,
-                                contentDescription = "Lưu trữ ví",
+                                contentDescription = tr("Lưu trữ ví", "Archive wallet"),
                                 tint = MaterialTheme.colorScheme.error
                             )
                         }
@@ -397,10 +483,58 @@ fun AccountsScreen(
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    if (current != null) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    reconcileAccountId = current.id
+                                    editingAccount = null
+                                    showCreateSheet = false
+                                    showReconcileSheet = true
+                                },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Balance,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = tr("Đối soát số dư thực tế", "Reconcile actual balance"),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = tr(
+                                            "Khớp nhanh nếu số dư lệch với thực tế",
+                                            "Quickly align if your real balance differs"
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // 1. Wallet Name
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Tên ví",
+                            text = tr("Tên ví", "Wallet name"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -427,7 +561,7 @@ fun AccountsScreen(
                     // 2. Wallet Type 2x2 Grid
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Loại ví",
+                            text = tr("Loại ví", "Wallet type"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -450,7 +584,7 @@ fun AccountsScreen(
                     // 3. Currency Dropdown
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Đơn vị tiền tệ",
+                            text = tr("Đơn vị tiền tệ", "Currency"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -468,12 +602,12 @@ fun AccountsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Số dư ban đầu",
+                                text = tr("Số dư ban đầu", "Initial balance"),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Để trống = 0",
+                                text = tr("Để trống = 0", "Blank = 0"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -554,9 +688,9 @@ fun AccountsScreen(
                                         )
                                         Text(
                                             text = if (parserEnabled && matchedApp != null) {
-                                                "Đang khớp: ${matchedApp.displayName}"
+                                                tr("Đang khớp: ${matchedApp.displayName}", "Matched: ${matchedApp.displayName}")
                                             } else {
-                                                "Tùy chọn · Đang tắt (tự ghi tay)"
+                                                tr("Tùy chọn · Đang tắt (tự ghi tay)", "Optional · Off (manual entry)")
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = if (parserEnabled) {
@@ -598,7 +732,10 @@ fun AccountsScreen(
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Text(
-                                            text = "Chỉ đọc văn bản thông báo trên máy để gợi ý khớp ví — KHÔNG kết nối hay đăng nhập tài khoản.",
+                                            text = tr(
+                                                "Chỉ đọc văn bản thông báo trên máy để gợi ý khớp ví — KHÔNG kết nối hay đăng nhập tài khoản.",
+                                                "Only reads on-device notification text to suggest matching this wallet — NEVER connects to or logs in to your bank."
+                                            ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -677,7 +814,7 @@ fun AccountsScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                         }
                         Text(
-                            text = if (current == null) "Tạo ví" else "Lưu thay đổi",
+                            text = if (current == null) tr("Tạo ví", "Create wallet") else tr("Lưu thay đổi", "Save changes"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -691,7 +828,7 @@ fun AccountsScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Hủy",
+                            text = tr("Hủy", "Cancel"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -701,11 +838,17 @@ fun AccountsScreen(
         }
 
         if (showArchiveConfirm && current != null) {
+            val walletDisplayName = localizedWalletName(current.name)
             AlertDialog(
                 onDismissRequest = { showArchiveConfirm = false },
-                title = { Text("Lưu trữ ví \"${current.name}\"?") },
+                title = { Text(tr("Lưu trữ ví \"$walletDisplayName\"?", "Archive \"$walletDisplayName\"?")) },
                 text = {
-                    Text("Ví sẽ được ẩn khỏi danh sách hoạt động nhưng lịch sử giao dịch trước đây vẫn được giữ nguyên.")
+                    Text(
+                        tr(
+                            "Ví sẽ được ẩn khỏi danh sách hoạt động nhưng lịch sử giao dịch trước đây vẫn được giữ nguyên.",
+                            "This wallet will be hidden from active lists, while your transaction history stays intact."
+                        )
+                    )
                 },
                 confirmButton = {
                     TextButton(
@@ -715,12 +858,12 @@ fun AccountsScreen(
                             editingAccount = null
                         }
                     ) {
-                        Text("Lưu trữ", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                        Text(tr("Lưu trữ", "Archive"), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showArchiveConfirm = false }) {
-                        Text("Hủy")
+                        Text(tr("Hủy", "Cancel"))
                     }
                 }
             )

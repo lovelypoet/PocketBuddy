@@ -1,5 +1,6 @@
 package com.pocketbuddy.android.services
 
+import com.pocketbuddy.android.domain.AppLanguage
 import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
 import com.pocketbuddy.android.domain.model.PendingNotificationEntity
@@ -27,7 +28,8 @@ class BankNotificationProcessor(
         body: String,
         receivedAtMillis: Long = System.currentTimeMillis(),
         recordDebugLog: Boolean = true,
-        allowUnknownPackage: Boolean = false
+        allowUnknownPackage: Boolean = false,
+        lang: AppLanguage = AppLanguage.VI
     ): NotificationIngestionReport {
         repository.ensureSeeded()
 
@@ -40,16 +42,17 @@ class BankNotificationProcessor(
 
         return when (parseResult) {
             is BankParseResult.Ignored -> {
+                val ignoredMsg = lang.tr("Bỏ qua: ${parseResult.reason}", "Ignored: ${parseResult.reason}")
                 if (recordDebugLog) {
                     repository.recordDebugLog(
                         packageName = packageName,
                         title = title,
                         rawText = body,
-                        outcome = "Bỏ qua: ${parseResult.reason}"
+                        outcome = ignoredMsg
                     )
                 }
                 NotificationIngestionReport(
-                    outcomeMessage = "Bỏ qua: ${parseResult.reason}",
+                    outcomeMessage = ignoredMsg,
                     enqueued = false
                 )
             }
@@ -93,9 +96,15 @@ class BankNotificationProcessor(
                 val sign = if (parseResult.type.name == "INCOME") "+" else "-"
                 val formattedAmt = CurrencyConverter.formatMoney(parseResult.amount, parseResult.currencyCode)
                 val summary = if (inserted) {
-                    "Đã đưa vào Hộp thư: $sign$formattedAmt (${parseResult.bankName})"
+                    lang.tr(
+                        "Đã đưa vào Hộp thư: $sign$formattedAmt (${parseResult.bankName})",
+                        "Added to Inbox: $sign$formattedAmt (${parseResult.bankName})"
+                    )
                 } else {
-                    "Trùng lặp (đã bỏ qua): $sign$formattedAmt (${parseResult.bankName})"
+                    lang.tr(
+                        "Trùng lặp (đã bỏ qua): $sign$formattedAmt (${parseResult.bankName})",
+                        "Duplicate (skipped): $sign$formattedAmt (${parseResult.bankName})"
+                    )
                 }
 
                 if (recordDebugLog) {

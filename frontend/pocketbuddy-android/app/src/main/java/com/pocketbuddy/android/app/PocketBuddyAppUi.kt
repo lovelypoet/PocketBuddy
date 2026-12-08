@@ -40,25 +40,37 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.pocketbuddy.android.app.i18n.LocalAppLanguage
+import com.pocketbuddy.android.app.i18n.tr
+import com.pocketbuddy.android.domain.AppLanguage
 import com.pocketbuddy.android.domain.model.TransactionDetail
 import com.pocketbuddy.android.domain.parser.QuickAddParseResult
+import com.pocketbuddy.android.domain.parser.ReceiptParseResult
 import com.pocketbuddy.android.features.accounts.AccountsScreen
+import com.pocketbuddy.android.features.auth.AuthMode
+import com.pocketbuddy.android.features.auth.AuthScreen
+import com.pocketbuddy.android.features.auth.SocialAuthProvider
 import com.pocketbuddy.android.features.budgets.BudgetsScreen
 import com.pocketbuddy.android.features.home.HomeScreen
 import com.pocketbuddy.android.features.inbox.BankInboxScreen
 import com.pocketbuddy.android.features.onboarding.OnboardingScreen
 import com.pocketbuddy.android.features.overall.OverallScreen
 import com.pocketbuddy.android.features.settings.SettingsScreen
+import com.pocketbuddy.android.features.transactions.ReceiptScannerSheet
 import com.pocketbuddy.android.features.transactions.TransactionEditorSheet
 import com.pocketbuddy.android.features.transactions.TransactionsScreen
 import kotlinx.coroutines.launch
@@ -66,15 +78,20 @@ import java.time.LocalDate
 
 private enum class TopTab(
     val route: String,
-    val label: String,
-    val title: String,
+    val labelVi: String,
+    val labelEn: String,
+    val titleVi: String,
+    val titleEn: String,
     val icon: ImageVector
 ) {
-    HOME("home", "Hôm nay", "PocketBuddy", Icons.Rounded.Home),
-    OVERALL("overall", "Tổng quan", "Tổng quan chi tiêu", Icons.Rounded.CalendarMonth),
-    TRANSACTIONS("transactions", "Giao dịch", "Lịch sử giao dịch", Icons.AutoMirrored.Rounded.ReceiptLong),
-    BUDGETS("budgets", "Ngân sách", "Ngân sách tháng", Icons.Rounded.PieChart),
-    ACCOUNTS("accounts", "Ví", "Ví & Tài khoản", Icons.Rounded.AccountBalanceWallet)
+    HOME("home", "Hôm nay", "Today", "PocketBuddy", "PocketBuddy", Icons.Rounded.Home),
+    OVERALL("overall", "Tổng quan", "Overview", "Tổng quan chi tiêu", "Spending Overview", Icons.Rounded.CalendarMonth),
+    TRANSACTIONS("transactions", "Giao dịch", "Activity", "Lịch sử giao dịch", "Activity", Icons.AutoMirrored.Rounded.ReceiptLong),
+    BUDGETS("budgets", "Ngân sách", "Budgets", "Ngân sách tháng", "Monthly Budgets", Icons.Rounded.PieChart),
+    ACCOUNTS("accounts", "Ví", "Wallets", "Ví & Tài khoản", "Wallets & Accounts", Icons.Rounded.AccountBalanceWallet);
+
+    fun label(lang: AppLanguage): String = lang.tr(labelVi, labelEn)
+    fun title(lang: AppLanguage): String = lang.tr(titleVi, titleEn)
 }
 
 private const val ROUTE_INBOX = "inbox"
@@ -89,12 +106,15 @@ fun PocketBuddyAppUi(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: TopTab.HOME.route
 
+    val appLanguage = LocalAppLanguage.current
     val onboardingCompleted by viewModel.onboardingCompleted.collectAsStateWithLifecycle()
     val userName by viewModel.userName.collectAsStateWithLifecycle()
     val financialGoals by viewModel.financialGoals.collectAsStateWithLifecycle()
     val cycleStartDay by viewModel.cycleStartDay.collectAsStateWithLifecycle()
     val baseCurrency by viewModel.baseCurrency.collectAsStateWithLifecycle()
     val exchangeRatesToVnd by viewModel.exchangeRatesToVnd.collectAsStateWithLifecycle()
+    val exchangeRatesUpdatedAtMillis by viewModel.exchangeRatesUpdatedAtMillis.collectAsStateWithLifecycle()
+    val isSyncingRates by viewModel.isSyncingRates.collectAsStateWithLifecycle()
     val selectedMonth by viewModel.selectedMonth.collectAsStateWithLifecycle()
     val overallPeriodMode by viewModel.overallPeriodMode.collectAsStateWithLifecycle()
     val selectedWeekStart by viewModel.selectedWeekStart.collectAsStateWithLifecycle()
@@ -103,6 +123,7 @@ fun PocketBuddyAppUi(
     val todayTransactions by viewModel.todayTransactions.collectAsStateWithLifecycle()
     val todayDailyTarget by viewModel.todayDailyTarget.collectAsStateWithLifecycle()
     val overallSummary by viewModel.overallSummary.collectAsStateWithLifecycle()
+    val smartInsights by viewModel.smartInsights.collectAsStateWithLifecycle()
     val txCategoryFilterId by viewModel.txCategoryFilterId.collectAsStateWithLifecycle()
     val accountsWithBalances by viewModel.accountsWithBalances.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
@@ -125,9 +146,89 @@ fun PocketBuddyAppUi(
     }
 
     var showTransactionSheet by remember { mutableStateOf(false) }
+    var showReceiptScanner by remember { mutableStateOf(false) }
     var editingTransaction by remember { mutableStateOf<TransactionDetail?>(null) }
     var prefillQuickAdd by remember { mutableStateOf<QuickAddParseResult?>(null) }
+    var prefillReceipt by remember { mutableStateOf<ReceiptParseResult?>(null) }
     var prefillDate by remember { mutableStateOf<LocalDate?>(null) }
+    var authOverlayMode by remember { mutableStateOf<AuthMode?>(null) }
+
+    // Full-screen Login / Sign Up UI overlay (accessible from both Onboarding Step 1 and Settings; backend-ready)
+    if (authOverlayMode != null) {
+        val authSnackbarHost = remember { SnackbarHostState() }
+        fun showAuthPreviewToast(vi: String, en: String) {
+            coroutineScope.launch {
+                authSnackbarHost.showSnackbar(appLanguage.tr(vi, en))
+            }
+        }
+        Box(modifier = Modifier.fillMaxSize()) {
+            AuthScreen(
+                initialMode = authOverlayMode!!,
+                onLanguageChange = viewModel::setAppLanguage,
+                onBack = { authOverlayMode = null },
+                onContinueOffline = {
+                    authOverlayMode = null
+                    if (onboardingCompleted == false) {
+                        viewModel.skipOnboarding()
+                    }
+                },
+                onPhoneLogin = { payload ->
+                    showAuthPreviewToast(
+                        "Đăng nhập SĐT ${payload.dialCode} ${payload.phoneNumber} sẽ hoạt động khi bật đồng bộ đám mây",
+                        "Phone sign-in will activate once cloud sync is enabled"
+                    )
+                },
+                onEmailLogin = { payload ->
+                    showAuthPreviewToast(
+                        "Đăng nhập ${payload.email} sẽ hoạt động khi bật đồng bộ đám mây",
+                        "Email sign-in will activate once cloud sync is enabled"
+                    )
+                },
+                onSignUp = { payload ->
+                    showAuthPreviewToast(
+                        "Tài khoản ${payload.fullName} sẽ được tạo khi kết nối dịch vụ đám mây",
+                        "Account creation will activate once cloud sync is enabled"
+                    )
+                },
+                onSocialLogin = { provider, activeMode ->
+                    val providerLabel = if (provider == SocialAuthProvider.FACEBOOK) "Facebook" else "Gmail"
+                    val actionVi = if (activeMode == AuthMode.LOGIN) "Đăng nhập" else "Đăng ký"
+                    val actionEn = if (activeMode == AuthMode.LOGIN) "sign-in" else "sign-up"
+                    showAuthPreviewToast(
+                        "$actionVi $providerLabel sẽ hoạt động khi bật đồng bộ đám mây",
+                        "$providerLabel $actionEn will activate once cloud sync is enabled"
+                    )
+                },
+                onVerifyOtp = { dial, phone, code ->
+                    showAuthPreviewToast(
+                        "Đã nhận mã $code cho $dial $phone · Chờ kết nối xác thực đám mây",
+                        "Code $code received for $dial $phone · Waiting for cloud sync"
+                    )
+                },
+                onRequestPasswordReset = { contact ->
+                    showAuthPreviewToast(
+                        "Yêu cầu đặt lại mật khẩu cho $contact sẽ được gửi khi bật dịch vụ đám mây",
+                        "Password reset for $contact will activate once cloud sync is enabled"
+                    )
+                }
+            )
+            SnackbarHost(
+                hostState = authSnackbarHost,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 64.dp)
+            ) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    shape = RoundedCornerShape(14.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+        }
+        return
+    }
 
     // Show 5-step MVP Onboarding Wizard on first launch (or when re-opened from Settings)
     when (onboardingCompleted) {
@@ -136,11 +237,23 @@ fun PocketBuddyAppUi(
             return
         }
         false -> {
+            val hasRealExistingWallets = transactions.isNotEmpty() ||
+                accountsWithBalances.size > 1 ||
+                accountsWithBalances.any { it.account.initialBalance != 0L }
+            val onboardingExistingAccounts = if (hasRealExistingWallets) {
+                accountsWithBalances.map { it.account.copy(initialBalance = it.currentBalance) }
+            } else {
+                emptyList()
+            }
             OnboardingScreen(
+                appLanguage = appLanguage,
+                onLanguageChange = viewModel::setAppLanguage,
                 initialBaseCurrency = baseCurrency,
                 initialUserName = userName,
                 initialGoals = financialGoals,
                 initialCycleStartDay = cycleStartDay,
+                existingAccounts = onboardingExistingAccounts,
+                onOpenAuth = { mode -> authOverlayMode = mode },
                 onFinish = { name, goals, cycleDay, currency, wallets, enableNoti, openFirstTx ->
                     viewModel.completeOnboarding(
                         userName = name,
@@ -153,6 +266,7 @@ fun PocketBuddyAppUi(
                     if (openFirstTx) {
                         editingTransaction = null
                         prefillQuickAdd = null
+                        prefillReceipt = null
                         prefillDate = null
                         showTransactionSheet = true
                     }
@@ -167,10 +281,14 @@ fun PocketBuddyAppUi(
     val isSubScreen = currentRoute == ROUTE_SETTINGS || currentRoute == ROUTE_INBOX
     val currentTab = TopTab.entries.firstOrNull { it.route == currentRoute } ?: TopTab.HOME
     val topBarTitle = when (currentRoute) {
-        ROUTE_SETTINGS -> "Cài đặt"
-        ROUTE_INBOX -> "Thông báo ngân hàng"
-        TopTab.HOME.route -> if (userName.isNotBlank()) "Chào ${userName.trim()}!" else currentTab.title
-        else -> currentTab.title
+        ROUTE_SETTINGS -> tr("Cài đặt", "Settings")
+        ROUTE_INBOX -> tr("Thông báo ngân hàng", "Bank Inbox")
+        TopTab.HOME.route -> if (userName.isNotBlank()) {
+            tr("Chào ${userName.trim()}!", "Hi ${userName.trim()}!")
+        } else {
+            currentTab.title(appLanguage)
+        }
+        else -> currentTab.title(appLanguage)
     }
     val showFab = currentRoute == TopTab.HOME.route ||
         (currentRoute == TopTab.TRANSACTIONS.route && transactions.isNotEmpty())
@@ -199,7 +317,7 @@ fun PocketBuddyAppUi(
                         IconButton(onClick = { navController.popBackStack() }) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Quay lại"
+                                contentDescription = tr("Quay lại", "Back")
                             )
                         }
                     }
@@ -215,20 +333,20 @@ fun PocketBuddyAppUi(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.NotificationsActive,
-                                        contentDescription = "Hộp thư biến động ngân hàng"
+                                        contentDescription = tr("Hộp thư biến động ngân hàng", "Bank Inbox")
                                     )
                                 }
                             } else {
                                 Icon(
                                     imageVector = Icons.Rounded.Notifications,
-                                    contentDescription = "Hộp thư biến động ngân hàng"
+                                    contentDescription = tr("Hộp thư biến động ngân hàng", "Bank Inbox")
                                 )
                             }
                         }
                         IconButton(onClick = { navController.navigate(ROUTE_SETTINGS) }) {
                             Icon(
                                 imageVector = Icons.Rounded.Settings,
-                                contentDescription = "Cài đặt"
+                                contentDescription = tr("Cài đặt", "Settings")
                             )
                         }
                     }
@@ -247,13 +365,27 @@ fun PocketBuddyAppUi(
                         tonalElevation = 0.dp
                     ) {
                         TopTab.entries.forEach { tab ->
+                            val tabLabel = tab.label(appLanguage)
+                            val isSelected = currentRoute == tab.route
                             NavigationBarItem(
-                                selected = currentRoute == tab.route,
+                                selected = isSelected,
                                 onClick = { navigateToTab(tab.route) },
                                 icon = {
-                                    Icon(tab.icon, contentDescription = tab.label)
+                                    Icon(tab.icon, contentDescription = tabLabel)
                                 },
-                                label = { Text(tab.label, maxLines = 1) }
+                                label = {
+                                    Text(
+                                        text = tabLabel,
+                                        fontSize = 11.sp,
+                                        lineHeight = 13.sp,
+                                        letterSpacing = (-0.2).sp,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             )
                         }
                     }
@@ -266,13 +398,14 @@ fun PocketBuddyAppUi(
                     onClick = {
                         editingTransaction = null
                         prefillQuickAdd = null
+                        prefillReceipt = null
                         prefillDate = null
                         showTransactionSheet = true
                     },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Thêm giao dịch mới")
+                    Icon(Icons.Rounded.Add, contentDescription = tr("Thêm giao dịch mới", "Add transaction"))
                 }
             }
         },
@@ -312,8 +445,13 @@ fun PocketBuddyAppUi(
                         onEditQuickAdd = { parsed ->
                             editingTransaction = null
                             prefillQuickAdd = parsed
+                            prefillReceipt = null
                             prefillDate = null
                             showTransactionSheet = true
+                        },
+                        onOpenReceiptScanner = { showReceiptScanner = true },
+                        onShowMessage = { msg ->
+                            coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                         },
                         onOpenBudgets = { navigateToTab(TopTab.BUDGETS.route) },
                         onOpenInbox = { navController.navigate(ROUTE_INBOX) },
@@ -324,6 +462,7 @@ fun PocketBuddyAppUi(
                         onSelectTransaction = { detail ->
                             editingTransaction = detail
                             prefillQuickAdd = null
+                            prefillReceipt = null
                             prefillDate = null
                             showTransactionSheet = true
                         }
@@ -340,6 +479,7 @@ fun PocketBuddyAppUi(
                         selectedCalendarDate = selectedCalendarDate,
                         selectedDayTransactions = selectedDayTransactions,
                         overallSummary = overallSummary,
+                        smartInsights = smartInsights,
                         onPeriodModeChange = viewModel::setOverallPeriodMode,
                         onPreviousPeriod = viewModel::previousOverallPeriod,
                         onNextPeriod = viewModel::nextOverallPeriod,
@@ -347,6 +487,7 @@ fun PocketBuddyAppUi(
                         onAddTransactionForDate = { date ->
                             editingTransaction = null
                             prefillQuickAdd = null
+                            prefillReceipt = null
                             prefillDate = date
                             showTransactionSheet = true
                         },
@@ -354,9 +495,14 @@ fun PocketBuddyAppUi(
                             viewModel.setTransactionCategoryFilter(catId)
                             navigateToTab(TopTab.TRANSACTIONS.route)
                         },
+                        onOpenAllTransactions = {
+                            viewModel.setTransactionCategoryFilter(null)
+                            navigateToTab(TopTab.TRANSACTIONS.route)
+                        },
                         onSelectTransaction = { detail ->
                             editingTransaction = detail
                             prefillQuickAdd = null
+                            prefillReceipt = null
                             prefillDate = null
                             showTransactionSheet = true
                         }
@@ -375,12 +521,14 @@ fun PocketBuddyAppUi(
                         onSelectTransaction = { detail ->
                             editingTransaction = detail
                             prefillQuickAdd = null
+                            prefillReceipt = null
                             prefillDate = null
                             showTransactionSheet = true
                         },
                         onAddTransaction = {
                             editingTransaction = null
                             prefillQuickAdd = null
+                            prefillReceipt = null
                             prefillDate = null
                             showTransactionSheet = true
                         }
@@ -406,7 +554,8 @@ fun PocketBuddyAppUi(
                         baseCurrency = baseCurrency,
                         exchangeRatesToVnd = exchangeRatesToVnd,
                         onSaveAccount = viewModel::saveAccount,
-                        onArchiveAccount = viewModel::archiveAccount
+                        onArchiveAccount = viewModel::archiveAccount,
+                        onReconcileAccount = viewModel::reconcileAccountBalance
                     )
                 }
 
@@ -428,25 +577,35 @@ fun PocketBuddyAppUi(
 
                 composable(ROUTE_SETTINGS) {
                     SettingsScreen(
+                        appLanguage = appLanguage,
+                        userName = userName,
+                        cycleStartDay = cycleStartDay,
                         themeMode = themeMode,
                         baseCurrency = baseCurrency,
                         exchangeRatesToVnd = exchangeRatesToVnd,
+                        exchangeRatesUpdatedAtMillis = exchangeRatesUpdatedAtMillis,
+                        isSyncingRates = isSyncingRates,
                         bankListenerEnabled = bankListenerEnabled,
                         debugLogEnabled = debugLogEnabled,
                         categories = categories,
+                        onLanguageChange = viewModel::setAppLanguage,
+                        onUpdateUserProfile = viewModel::updateUserProfile,
                         onThemeModeChange = viewModel::setThemeMode,
                         onBaseCurrencyChange = viewModel::setBaseCurrency,
                         onExchangeRateChange = viewModel::setExchangeRateToVnd,
+                        onRefreshExchangeRates = { viewModel.refreshExchangeRates(showFeedback = true) },
                         onBankListenerEnabledChange = viewModel::setBankListenerEnabled,
                         onDebugLogEnabledChange = viewModel::setDebugLogEnabled,
-                        onAddCategory = viewModel::saveCategory,
+                        onSaveCategory = viewModel::saveCategory,
                         onDeleteCategory = viewModel::deleteCategory,
+                        onInspectBackupJson = viewModel::inspectBackupJson,
                         onExportJson = viewModel::exportBackupJson,
                         onImportJson = viewModel::importBackupJson,
                         onReopenOnboarding = {
                             navController.popBackStack()
                             viewModel.reopenOnboarding()
                         },
+                        onOpenAuth = { mode -> authOverlayMode = mode },
                         onShowMessage = { msg ->
                             coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                         }
@@ -463,11 +622,20 @@ fun PocketBuddyAppUi(
             exchangeRatesToVnd = exchangeRatesToVnd,
             initialDetail = editingTransaction,
             prefillQuickAdd = prefillQuickAdd,
+            prefillReceipt = prefillReceipt,
             prefillDate = prefillDate,
+            onOpenReceiptScanner = {
+                showTransactionSheet = false
+                prefillQuickAdd = null
+                prefillReceipt = null
+                prefillDate = null
+                showReceiptScanner = true
+            },
             onDismiss = {
                 showTransactionSheet = false
                 editingTransaction = null
                 prefillQuickAdd = null
+                prefillReceipt = null
                 prefillDate = null
             },
             onSave = { existingId, type, amount, currencyCode, accountId, toAccountId, toAmount, categoryId, merchant, note, timeMillis, source, items ->
@@ -489,14 +657,32 @@ fun PocketBuddyAppUi(
                 showTransactionSheet = false
                 editingTransaction = null
                 prefillQuickAdd = null
+                prefillReceipt = null
                 prefillDate = null
             },
             onDelete = { id ->
                 viewModel.deleteTransaction(id)
                 showTransactionSheet = false
                 editingTransaction = null
+                prefillReceipt = null
                 prefillDate = null
             }
+        )
+    }
+
+    if (showReceiptScanner) {
+        ReceiptScannerSheet(
+            exchangeRatesToVnd = exchangeRatesToVnd,
+            onParseOcrLines = viewModel::parseReceiptOcrLines,
+            onApplyReceipt = { result ->
+                showReceiptScanner = false
+                editingTransaction = null
+                prefillQuickAdd = null
+                prefillDate = null
+                prefillReceipt = result
+                showTransactionSheet = true
+            },
+            onDismiss = { showReceiptScanner = false }
         )
     }
 }

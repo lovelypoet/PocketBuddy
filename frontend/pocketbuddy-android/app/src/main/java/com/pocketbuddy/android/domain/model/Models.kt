@@ -1,6 +1,7 @@
 package com.pocketbuddy.android.domain.model
 
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 data class AccountWithBalance(
     val account: AccountEntity,
@@ -34,7 +35,7 @@ data class BudgetProgress(
         get() = ratio.coerceIn(0f, 1f)
 
     val percentInt: Int
-        get() = (ratio * 100f).toInt()
+        get() = (ratio * 100f).roundToInt()
 
     val remainingAmount: Long
         get() = budget.limitAmount - spentAmount

@@ -16,7 +16,9 @@ enum class AccountType(val displayNameVi: String) {
 enum class TransactionSource {
     MANUAL,
     QUICK_TEXT,
-    NOTIFICATION
+    NOTIFICATION,
+    VOICE,
+    OCR
 }
 
 enum class PendingStatus {

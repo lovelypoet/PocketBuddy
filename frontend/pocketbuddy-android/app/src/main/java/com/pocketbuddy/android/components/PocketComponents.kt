@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +40,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.pocketbuddy.android.app.i18n.LocalAppLanguage
+import com.pocketbuddy.android.app.i18n.localizedCategoryName
+import com.pocketbuddy.android.app.i18n.localizedWalletName
+import com.pocketbuddy.android.app.i18n.tr
 import com.pocketbuddy.android.app.theme.LocalFinanceColors
 import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
@@ -45,6 +51,7 @@ import com.pocketbuddy.android.domain.model.CategorySpending
 import com.pocketbuddy.android.domain.model.TransactionDetail
 import com.pocketbuddy.android.domain.model.TransactionSource
 import com.pocketbuddy.android.domain.model.TransactionType
+import kotlin.math.roundToInt
 import java.time.YearMonth
 
 @Composable
@@ -102,6 +109,7 @@ fun MonthSelectorBar(
     onNext: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -117,18 +125,18 @@ fun MonthSelectorBar(
             IconButton(onClick = onPrevious) {
                 Icon(
                     imageVector = Icons.Rounded.ChevronLeft,
-                    contentDescription = "Tháng trước"
+                    contentDescription = tr("Tháng trước", "Previous month")
                 )
             }
             Text(
-                text = FormatUtils.formatYearMonth(yearMonth),
+                text = FormatUtils.formatYearMonth(yearMonth, lang),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
             IconButton(onClick = onNext) {
                 Icon(
                     imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = "Tháng sau"
+                    contentDescription = tr("Tháng sau", "Next month")
                 )
             }
         }
@@ -163,6 +171,14 @@ fun DonutSpendingChart(
                         useCenter = false,
                         style = stroke
                     )
+                } else if (breakdown.size == 1) {
+                    drawArc(
+                        color = Color(breakdown[0].category.colorHex),
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        style = stroke
+                    )
                 } else {
                     var startAngle = -90f
                     breakdown.forEach { slice ->
@@ -180,12 +196,12 @@ fun DonutSpendingChart(
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "Tổng chi",
+                    text = tr("Tổng chi", "Total spent"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = CurrencyConverter.formatCompactMoney(totalExpense, baseCurrency),
+                    text = CurrencyConverter.formatCompactMoney(totalExpense, baseCurrency, LocalAppLanguage.current),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -200,12 +216,22 @@ fun DonutSpendingChart(
         ) {
             if (breakdown.isEmpty()) {
                 Text(
-                    text = "Chưa có khoản chi nào trong kỳ này.",
+                    text = tr("Chưa có khoản chi nào trong kỳ này.", "No spending in this period yet."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                breakdown.take(4).forEach { item ->
+                // Consistent rounded percentages that always sum to 100% when all categories fit
+                val visible = breakdown.take(4)
+                val roundedPcts = visible.map { (it.percentage * 100f).roundToInt() }.toMutableList()
+                if (breakdown.size <= 4 && roundedPcts.isNotEmpty()) {
+                    val diff = 100 - roundedPcts.sum()
+                    if (diff != 0) {
+                        val maxIdx = roundedPcts.indices.maxByOrNull { roundedPcts[it] } ?: 0
+                        roundedPcts[maxIdx] = (roundedPcts[maxIdx] + diff).coerceAtLeast(1)
+                    }
+                }
+                visible.forEachIndexed { idx, item ->
                     val rowMod = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
@@ -226,7 +252,7 @@ fun DonutSpendingChart(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = item.category.name,
+                            text = localizedCategoryName(item.category.name),
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -234,7 +260,7 @@ fun DonutSpendingChart(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "${(item.percentage * 100).toInt()}%",
+                            text = "${roundedPcts[idx]}%",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -257,34 +283,40 @@ fun TransactionRow(
 
     val (iconKey, badgeColor, titleText, subtitleAccount) = when (tx.type) {
         TransactionType.TRANSFER -> {
-            val fromName = detail.account?.name ?: "Ví nguồn"
-            val toName = detail.toAccount?.name ?: "Ví đích"
+            val fromName = detail.account?.let { localizedWalletName(it.name) } ?: tr("Ví nguồn", "From wallet")
+            val toName = detail.toAccount?.let { localizedWalletName(it.name) } ?: tr("Ví đích", "To wallet")
             Quad(
                 "swap_horiz",
                 financeColors.transfer.value.toLong(),
-                tx.note?.takeIf { it.isNotBlank() } ?: "Chuyển khoản nội bộ",
+                tx.note?.takeIf { it.isNotBlank() } ?: tr("Chuyển khoản nội bộ", "Internal transfer"),
                 "$fromName → $toName"
             )
         }
         else -> {
             val cat = detail.category
+            val catLabel = cat?.let { localizedCategoryName(it.name) }
+            val walletLabel = detail.account?.let { localizedWalletName(it.name) } ?: tr("Ví", "Wallet")
             val label = tx.note?.takeIf { it.isNotBlank() }
                 ?: tx.merchantName?.takeIf { it.isNotBlank() }
-                ?: cat?.name
-                ?: "Giao dịch"
+                ?: catLabel
+                ?: tr("Giao dịch", "Transaction")
+            val itemsSuffix = if (detail.items.isNotEmpty()) {
+                tr(
+                    " · ${detail.items.size} món",
+                    if (detail.items.size == 1) " · 1 item" else " · ${detail.items.size} items"
+                )
+            } else ""
             Quad(
                 cat?.iconKey ?: "category",
                 cat?.colorHex ?: 0xFF263D35,
                 label,
                 buildString {
-                    append(detail.account?.name ?: "Ví")
-                    if (cat != null && label != cat.name) {
+                    append(walletLabel)
+                    if (catLabel != null && label != catLabel) {
                         append(" · ")
-                        append(cat.name)
+                        append(catLabel)
                     }
-                    if (detail.items.isNotEmpty()) {
-                        append(" · ${detail.items.size} món")
-                    }
+                    append(itemsSuffix)
                 }
             )
         }
@@ -392,22 +424,44 @@ fun TransactionRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (tx.source == TransactionSource.NOTIFICATION) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.NotificationsActive,
-                            contentDescription = "Từ thông báo ngân hàng",
-                            tint = financeColors.transfer,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    } else if (tx.source == TransactionSource.QUICK_TEXT) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = "Nhập nhanh",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
-                        )
+                    when (tx.source) {
+                        TransactionSource.NOTIFICATION -> {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsActive,
+                                contentDescription = tr("Từ thông báo ngân hàng", "From bank alert"),
+                                tint = financeColors.transfer,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        TransactionSource.QUICK_TEXT -> {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = tr("Nhập nhanh", "Quick add"),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        TransactionSource.VOICE -> {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.Mic,
+                                contentDescription = tr("Nhập bằng giọng nói", "Voice input"),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        TransactionSource.OCR -> {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.DocumentScanner,
+                                contentDescription = tr("Quét hóa đơn OCR", "Scanned receipt"),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        TransactionSource.MANUAL -> Unit
                     }
                 }
                 Spacer(modifier = Modifier.height(2.dp))

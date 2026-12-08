@@ -22,7 +22,9 @@ object FormatUtils {
     private val shortDateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
     private val dayMonthFormatter = DateTimeFormatter.ofPattern("dd/MM")
     private val dayHeaderFormatter = DateTimeFormatter.ofPattern("EEEE, dd/MM/yyyy", Locale("vi", "VN"))
+    private val dayHeaderFormatterEn = DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.US)
     private val monthDisplayFormatter = DateTimeFormatter.ofPattern("'Tháng' MM/yyyy", Locale("vi", "VN"))
+    private val monthDisplayFormatterEn = DateTimeFormatter.ofPattern("MMM yyyy", Locale.US)
     private val yearMonthKeyFormatter = DateTimeFormatter.ofPattern("yyyy-MM")
 
     fun formatVnd(amount: Long, showSign: Boolean = false): String {
@@ -34,15 +36,17 @@ object FormatUtils {
         }
     }
 
-    fun formatCompactVnd(amount: Long): String {
+    fun formatCompactVnd(amount: Long, lang: AppLanguage = AppLanguage.VI): String {
         val abs = kotlin.math.abs(amount)
         val sign = if (amount < 0) "-" else ""
+        val billionUnit = if (lang == AppLanguage.EN) "B" else " tỷ"
+        val millionUnit = if (lang == AppLanguage.EN) "M" else "tr"
         return when {
-            abs >= 1_000_000_000L -> String.format(Locale.US, "%s%.1f tỷ", sign, abs / 1_000_000_000.0)
+            abs >= 1_000_000_000L -> String.format(Locale.US, "%s%.1f%s", sign, abs / 1_000_000_000.0, billionUnit)
             abs >= 1_000_000L -> {
                 val millions = abs / 1_000_000.0
-                if (abs % 1_000_000L == 0L) "${sign}${abs / 1_000_000L}tr"
-                else String.format(Locale.US, "%s%.1ftr", sign, millions)
+                if (abs % 1_000_000L == 0L) "${sign}${abs / 1_000_000L}$millionUnit"
+                else String.format(Locale.US, "%s%.1f%s", sign, millions, millionUnit)
             }
             abs >= 1_000L -> "${sign}${abs / 1_000L}k"
             else -> "${sign}${abs}đ"
@@ -52,15 +56,17 @@ object FormatUtils {
     /**
      * Ultra-compact formatting for small calendar cells & bar labels (max ~5 chars, never wraps).
      */
-    fun formatCalendarAmount(amount: Long): String {
+    fun formatCalendarAmount(amount: Long, lang: AppLanguage = AppLanguage.VI): String {
         val abs = kotlin.math.abs(amount)
+        val billionUnit = if (lang == AppLanguage.EN) "B" else "tỷ"
+        val millionUnit = if (lang == AppLanguage.EN) "M" else "tr"
         return when {
-            abs >= 1_000_000_000L -> String.format(Locale.US, "%.0ftỷ", abs / 1_000_000_000.0)
-            abs >= 10_000_000L -> "${abs / 1_000_000L}tr"
+            abs >= 1_000_000_000L -> String.format(Locale.US, "%.0f%s", abs / 1_000_000_000.0, billionUnit)
+            abs >= 10_000_000L -> "${abs / 1_000_000L}$millionUnit"
             abs >= 1_000_000L -> {
                 val tenths = (abs / 100_000L) % 10L
-                if (tenths == 0L) "${abs / 1_000_000L}tr"
-                else "${abs / 1_000_000L}.${tenths}tr"
+                if (tenths == 0L) "${abs / 1_000_000L}$millionUnit"
+                else "${abs / 1_000_000L}.${tenths}$millionUnit"
             }
             abs >= 1_000L -> "${abs / 1_000L}k"
             else -> "$abs"
@@ -80,11 +86,19 @@ object FormatUtils {
         return "${dt.format(timeFormatter)} · ${dt.format(shortDateFormatter)}"
     }
 
-    fun formatDayGroupHeader(date: LocalDate, today: LocalDate = LocalDate.now()): String {
+    fun formatDayGroupHeader(
+        date: LocalDate,
+        today: LocalDate = LocalDate.now(),
+        lang: AppLanguage = AppLanguage.VI
+    ): String {
         return when (date) {
-            today -> "Hôm nay · ${date.format(shortDateFormatter)}"
-            today.minusDays(1) -> "Hôm qua · ${date.format(shortDateFormatter)}"
-            else -> date.format(dayHeaderFormatter).replaceFirstChar { it.uppercase(Locale("vi", "VN")) }
+            today -> if (lang == AppLanguage.EN) "Today · ${date.format(shortDateFormatter)}" else "Hôm nay · ${date.format(shortDateFormatter)}"
+            today.minusDays(1) -> if (lang == AppLanguage.EN) "Yesterday · ${date.format(shortDateFormatter)}" else "Hôm qua · ${date.format(shortDateFormatter)}"
+            else -> if (lang == AppLanguage.EN) {
+                date.format(dayHeaderFormatterEn)
+            } else {
+                date.format(dayHeaderFormatter).replaceFirstChar { it.uppercase(Locale("vi", "VN")) }
+            }
         }
     }
 
@@ -92,7 +106,8 @@ object FormatUtils {
 
     fun yearMonthKey(ym: YearMonth): String = ym.format(yearMonthKeyFormatter)
 
-    fun formatYearMonth(ym: YearMonth): String = ym.format(monthDisplayFormatter)
+    fun formatYearMonth(ym: YearMonth, lang: AppLanguage = AppLanguage.VI): String =
+        if (lang == AppLanguage.EN) ym.format(monthDisplayFormatterEn) else ym.format(monthDisplayFormatter)
 
     fun monthRangeMillis(ym: YearMonth, zoneId: ZoneId = ZoneId.systemDefault()): Pair<Long, Long> {
         val start = ym.atDay(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
@@ -125,14 +140,27 @@ object FormatUtils {
 
     fun formatShortDate(date: LocalDate): String = date.format(shortDateFormatter)
 
-    fun shortWeekdayVi(dayOfWeek: DayOfWeek): String = when (dayOfWeek) {
-        DayOfWeek.MONDAY -> "T2"
-        DayOfWeek.TUESDAY -> "T3"
-        DayOfWeek.WEDNESDAY -> "T4"
-        DayOfWeek.THURSDAY -> "T5"
-        DayOfWeek.FRIDAY -> "T6"
-        DayOfWeek.SATURDAY -> "T7"
-        DayOfWeek.SUNDAY -> "CN"
+    fun shortWeekdayVi(dayOfWeek: DayOfWeek): String = shortWeekday(dayOfWeek, AppLanguage.VI)
+
+    fun shortWeekday(dayOfWeek: DayOfWeek, lang: AppLanguage = AppLanguage.VI): String = when (lang) {
+        AppLanguage.VI -> when (dayOfWeek) {
+            DayOfWeek.MONDAY -> "T2"
+            DayOfWeek.TUESDAY -> "T3"
+            DayOfWeek.WEDNESDAY -> "T4"
+            DayOfWeek.THURSDAY -> "T5"
+            DayOfWeek.FRIDAY -> "T6"
+            DayOfWeek.SATURDAY -> "T7"
+            DayOfWeek.SUNDAY -> "CN"
+        }
+        AppLanguage.EN -> when (dayOfWeek) {
+            DayOfWeek.MONDAY -> "Mon"
+            DayOfWeek.TUESDAY -> "Tue"
+            DayOfWeek.WEDNESDAY -> "Wed"
+            DayOfWeek.THURSDAY -> "Thu"
+            DayOfWeek.FRIDAY -> "Fri"
+            DayOfWeek.SATURDAY -> "Sat"
+            DayOfWeek.SUNDAY -> "Sun"
+        }
     }
 
     fun toLocalDate(epochMillis: Long, zoneId: ZoneId = ZoneId.systemDefault()): LocalDate {

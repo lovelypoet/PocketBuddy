@@ -36,10 +36,11 @@
   - [x] Danh sách nhóm theo ngày (ghi rõ nhãn `Chi/Thu` + đơn vị tiền, dòng chuyển ví chéo tiền tệ căn thẳng cột phải không cắt tên ví), tìm kiếm nền trắng, bộ lọc pill Loại / Ví / Danh mục, thẻ trống **PocketFrog Detective** (ẩn FAB trùng lặp khi trống)
   - [x] Hộp thoại xác nhận trước khi xóa giao dịch (`BUG-005`) + Material 3 `DatePickerDialog` chọn ngày tùy ý
   - [x] Nâng cấp toàn diện `TransactionEditorSheet`: **Bàn phím máy tính tài chính 5×4 (`+ − × ÷ 000 / , =`)**, lưới danh mục 3 cột trực quan có dấu tích, thẻ chuyển ví cặp `Từ ví ⇄ Đến ví` kèm nút `Đảo chiều` & thẻ **Ước tính / Thực nhận** chéo tiền tệ minh bạch tỷ giá tham khảo (qua 3 vòng Codex CLI Judge đạt **8,8/10**)
-- [/] **C-23** Màn hình **Ngân sách & Ví & Hộp thư ngân hàng**:
-  - [x] Ngân sách tháng cảnh báo 80%/100%, Ví tự tạo đa tiền tệ (`VND/EUR/USD/GBP/JPY`, lưới loại ví 2×2 có icon, dropdown tiền tệ, số dư chữ lớn `32sp`/`24sp`/`18sp`, Progressive Disclosure theo loại ví với công tắc `Switch` tách riêng, Sticky Header/Footer, Snackbar xanh thương hiệu — Codex UI Judge chấm **9,1/10**), Hộp thư hỗ trợ 14 mẫu VN + quốc tế (gồm SHB, BNP Paribas, Revolut, Wise)
-  - [ ] Thêm tính năng **Đối soát số dư thực tế (Reconcile)** trong màn hình Ví (`US-18`)
-- [x] **C-24** Màn hình **Cài đặt (Settings)** (Đổi Sáng/Tối/Hệ thống, bật/tắt Bank Listener & Debug Log, Quản lý danh mục riêng, Sao lưu/Khôi phục JSON)
+- [x] **C-23** Màn hình **Ngân sách & Ví & Hộp thư ngân hàng**:
+  - [x] Ngân sách tháng v2 (`BudgetsScreen`: thẻ Sage tổng quan còn lại, thanh `BudgetPacingBar` có vạch mốc hôm nay so sánh `% đã dùng` vs `% tháng`, mức chi/ngày, `BudgetEditorSheet` nền trắng với `LargeBalanceInputField` tự tách hàng nghìn + preset nhanh + lưới danh mục 3 cột + xác nhận xóa — Codex CLI Judge chấm **9,0/10**)
+  - [x] Ví tự tạo đa tiền tệ (`VND/EUR/USD/GBP/JPY`, lưới loại ví 2×2, dropdown tiền tệ, Sticky Header/Footer — Codex UI Judge **9,1/10**) + Hộp thư hỗ trợ 14 mẫu VN + quốc tế (gồm SHB, BNP Paribas, Revolut, Wise)
+  - [x] Tính năng **Đối soát số dư thực tế (`ReconcileWalletSheet`, `US-18`)** trong màn hình Ví (tự tính chênh lệch dư/thiếu, 2 chế độ `Tạo giao dịch điều chỉnh` vs `Cập nhật số dư ban đầu`, giao dịch atomic Room SQLite)
+- [x] **C-24** Màn hình **Cài đặt (Settings) v2** (Chỉnh Hồ sơ & Chu kỳ tháng, Đổi Sáng/Tối/Hệ thống, bật/tắt Bank Listener & Debug Log với Switch tương phản rõ, Quản lý & Tùy chỉnh Danh mục đầy đủ 15 icon + 12 màu, sheet Tỷ giá offline nền trắng, Sao lưu/Khôi phục JSON kèm hộp thoại xem trước & xác nhận)
 - [ ] **C-25** Kiểm tra tương thích màn hình & font scaling (`360dp` compact, `412dp` standard, Dark Mode toàn bộ 7 màn hình, phóng chữ 130%–200%)
 - [-] **C-26** Kết nối API client wrapper & auto refresh token *(Giai đoạn 2 khi Backend `.NET 10` hoàn thiện API)*
 
@@ -63,13 +64,14 @@
 ## PHASE 2: TESTING & QA (Sheet `Testing`)
 
 ### 2.1 Unit & Integration Testing
-- [/] **T-01** Viết unit test cho các module lõi (30/30 passed):
-  - [x] `VietnameseQuickAddParserTest` (9 tests — gồm cả đa tiền tệ `4.5€`, `$15`, `25 euro`)
+- [x] **T-01** Viết unit test cho các module lõi (42/42 passed):
+  - [x] `VietnameseQuickAddParserTest` (10 tests — gồm đa tiền tệ `4.5€`, `$15`, `25 euro` và câu lệnh tiếng Anh `lunch 12.5$ yesterday`, `salary 2500€ bnp`, `transfer to cash 500k from vcb`)
+  - [x] `AppLanguageTest` (5 tests — chuyển mã ngôn ngữ, dịch khứ hồi 15 danh mục mặc định + ví Cash/Tiền mặt, ngày/tháng/thứ & số rút gọn `4M`/`4tr` VI↔EN)
   - [x] `VietnameseBankNotificationParserTest` (8 tests — 14 mẫu VN + quốc tế + mẫu thật BNP Paribas `2.00 € / M. GIA PHAM`, số tiền Pháp `1 250,50 €` & chặn `Clé Digitale`)
   - [x] `FormatUtilsTest` (4 tests)
   - [x] `CurrencyConverterTest` (4 tests — quy đổi tỷ giá offline, làm tròn minor-unit & `formatExchangeRateLabel`)
   - [x] `FinancialCalculatorEvaluatorTest` (5 tests — thứ tự ưu tiên nhân/chia trước cộng/trừ, chia 0, phím `000`/`,`, làm tròn minor-unit VND/EUR)
-  - [ ] `DailyTargetCalculationTest` (khi nâng cấp màn Ngân sách)
+  - [x] `FinanceCalculatorsTest` (6 tests — đối soát dư/thiếu/thẻ tín dụng âm & tốc độ tiến độ ngân sách tháng `ON_TRACK`/`FAST_PACE`/`OVER_BUDGET`/tháng cũ)
 - [ ] **T-02** Viết integration / instrumented test cho `PocketBuddyRepository` (Room in-memory DB: cộng trừ số dư, chuyển ví không lệch Thu/Chi, đối soát, dedup 15s, backup/restore)
 - [ ] **T-03** Test truy vấn database theo ngày/tuần/tháng & tính toàn vẹn khóa ngoại CASCADE (`Transaction` → `TransactionItem`, `Category` → `Budget`)
 - [ ] **T-04** Xuất báo cáo JaCoCo Coverage cho tầng `domain` & `repository` — **mục tiêu ≥ 70%**
@@ -127,5 +129,5 @@
 ### 3.3 Post-Launch Tracking & Phase 2 Backlog
 - [ ] **L-09** Tổng hợp feedback tuần đầu sử dụng thực tế (các mẫu tin ngân hàng mới chưa khớp regex, nhu cầu danh mục/báo cáo)
 - [ ] **L-10** Hotfix nhanh các mẫu regex ngân hàng phát sinh từ thông báo thật (nếu có)
-- [ ] **L-11** Chốt Backlog Giai đoạn 2: Đồng bộ Cloud với `PocketBuddy.Api` (.NET 10) & `pocketbuddy-web`, Quét hóa đơn OCR, Home Screen Widget (Glance), Giao dịch định kỳ
+- [ ] **L-11** Chốt Backlog Giai đoạn 2: Đồng bộ Cloud với `PocketBuddy.Api` (.NET 10) & `pocketbuddy-web`, Home Screen Widget (Glance), Giao dịch định kỳ *(Đã hoàn thành sớm Quét hóa đơn OCR On-Device + Smart Insights/Forecast + Voice Quick-Add trên nhánh `feat/android-smart-ondevice`!)*
 - [ ] **L-12** Retrospective team: rút kinh nghiệm Giai đoạn 1

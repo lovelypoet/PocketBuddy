@@ -20,10 +20,33 @@ data class BackupPayload(
     val keywordRules: List<KeywordRuleEntity> = emptyList()
 )
 
+data class BackupPreview(
+    val exportedAtMillis: Long,
+    val accountCount: Int,
+    val categoryCount: Int,
+    val transactionCount: Int,
+    val budgetCount: Int
+)
+
 class BackupService(
     private val repository: PocketBuddyRepository
 ) {
     private val gson = GsonBuilder().setPrettyPrinting().create()
+
+    fun inspectJson(json: String): Result<BackupPreview> = runCatching {
+        val payload = gson.fromJson(json, BackupPayload::class.java)
+            ?: error("Dữ liệu sao lưu không hợp lệ")
+        if (payload.accounts.isEmpty() && payload.categories.isEmpty() && payload.transactions.isEmpty()) {
+            error("File sao lưu trống hoặc sai định dạng PocketBuddy")
+        }
+        BackupPreview(
+            exportedAtMillis = payload.exportedAtMillis,
+            accountCount = payload.accounts.size,
+            categoryCount = payload.categories.size,
+            transactionCount = payload.transactions.size,
+            budgetCount = payload.budgets.size
+        )
+    }
 
     suspend fun exportJson(): String {
         val payload = BackupPayload(

@@ -198,4 +198,46 @@ class VietnameseQuickAddParserTest {
         assertEquals("BNP Paribas", grocery.suggestedAccount?.name)
         assertEquals("Mua sắm", grocery.suggestedCategory?.name)
     }
+
+    @Test
+    fun `parses English quick add expenses, income, transfer, and yesterday keyword`() {
+        val lunch = VietnameseQuickAddParser.parse(
+            input = "lunch 12.5$ yesterday",
+            categories = categories,
+            accounts = accounts,
+            now = fixedNow,
+            zoneId = zone
+        )
+        assertEquals(TransactionType.EXPENSE, lunch.type)
+        assertEquals(1_250L, lunch.amount)
+        assertEquals("USD", lunch.currencyCode)
+        assertEquals("Ăn uống", lunch.suggestedCategory?.name)
+        assertEquals("Hôm qua", lunch.dateLabel)
+        assertEquals(LocalDate.of(2026, 12, 6), FormatUtils.toLocalDate(lunch.transactionTimeMillis, zone))
+
+        val salary = VietnameseQuickAddParser.parse(
+            input = "salary 2500€ bnp",
+            categories = categories,
+            accounts = accounts,
+            now = fixedNow,
+            zoneId = zone
+        )
+        assertEquals(TransactionType.INCOME, salary.type)
+        assertEquals(250_000L, salary.amount)
+        assertEquals("EUR", salary.currencyCode)
+        assertEquals("Lương", salary.suggestedCategory?.name)
+        assertEquals("BNP Paribas", salary.suggestedAccount?.name)
+
+        val transfer = VietnameseQuickAddParser.parse(
+            input = "transfer to cash 500k from vcb",
+            categories = categories,
+            accounts = accounts,
+            now = fixedNow,
+            zoneId = zone
+        )
+        assertEquals(TransactionType.TRANSFER, transfer.type)
+        assertEquals(500_000L, transfer.amount)
+        assertNotNull(transfer.suggestedAccount)
+        assertNotNull(transfer.suggestedToAccount)
+    }
 }

@@ -10,19 +10,24 @@ import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.MedicalServices
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Redeem
 import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.pocketbuddy.android.domain.AppLanguage
 
 object IconRegistry {
     val selectableCategoryIcons: List<Pair<String, String>> = listOf(
@@ -35,13 +40,35 @@ object IconRegistry {
         "medical_services" to "Sức khỏe",
         "school" to "Học tập",
         "card_giftcard" to "Quà tặng",
+        "pets" to "Thú cưng",
+        "fitness_center" to "Thể thao",
+        "flight" to "Du lịch",
+        "savings" to "Tiết kiệm",
         "work" to "Công việc",
-        "emoji_events" to "Thưởng",
-        "trending_up" to "Đầu tư",
-        "redeem" to "Hoàn tiền",
-        "attach_money" to "Thu nhập",
-        "more_horiz" to "Khác"
+        "trending_up" to "Đầu tư"
     )
+
+    fun iconLabel(key: String, lang: AppLanguage): String = when (lang) {
+        AppLanguage.VI -> selectableCategoryIcons.firstOrNull { it.first == key }?.second ?: key
+        AppLanguage.EN -> when (key) {
+            "restaurant" -> "Dining"
+            "local_cafe" -> "Drinks"
+            "directions_car" -> "Transport"
+            "shopping_bag" -> "Shopping"
+            "home" -> "Home"
+            "movie" -> "Entertainment"
+            "medical_services" -> "Health"
+            "school" -> "Education"
+            "card_giftcard" -> "Gifts"
+            "pets" -> "Pets"
+            "fitness_center" -> "Fitness"
+            "flight" -> "Travel"
+            "savings" -> "Savings"
+            "work" -> "Work"
+            "trending_up" -> "Investing"
+            else -> key
+        }
+    }
 
     val selectableColors: List<Long> = listOf(
         0xFF263D35,
@@ -68,6 +95,10 @@ object IconRegistry {
         "medical_services" -> Icons.Rounded.MedicalServices
         "school" -> Icons.Rounded.School
         "card_giftcard" -> Icons.Rounded.CardGiftcard
+        "pets" -> Icons.Rounded.Pets
+        "fitness_center" -> Icons.Rounded.FitnessCenter
+        "flight" -> Icons.Rounded.Flight
+        "savings" -> Icons.Rounded.Savings
         "work" -> Icons.Rounded.Work
         "emoji_events" -> Icons.Rounded.EmojiEvents
         "trending_up" -> Icons.AutoMirrored.Rounded.TrendingUp
