@@ -7,6 +7,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.19.2" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\PocketBuddy.Domain\PocketBuddy.Domain.csproj" />
     <ProjectReference Include="..\PocketBuddy.Repository\PocketBuddy.Repository.csproj" />
   </ItemGroup>

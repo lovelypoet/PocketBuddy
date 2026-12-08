@@ -1,7 +1,11 @@
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using PocketBuddy.Api.Middleware;
+using PocketBuddy.Services.Auth;
 
 namespace PocketBuddy.Api.Extensions;
 
@@ -11,7 +15,14 @@ public static class ApiServiceCollectionExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        services.AddControllers();
+        services
+            .AddControllers()
+            .AddJsonOptions(options =>
+            {
+                options.JsonSerializerOptions.Converters.Add(
+                    new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseUpper));
+            });
+
         services.AddAuthorization();
         services.AddEndpointsApiExplorer();
         services.AddSwaggerGen();
@@ -27,25 +38,28 @@ public static class ApiServiceCollectionExtensions
             policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod();
         }));
 
-        var issuer = configuration["Jwt:Issuer"];
-        var audience = configuration["Jwt:Audience"];
-        var signingKey = configuration["Jwt:SigningKey"];
-
         services
             .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-            .AddJwtBearer(options =>
+            .AddJwtBearer();
+
+        services
+            .AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<IOptions<JwtOptions>>((options, jwtOptionsAccessor) =>
             {
+                var jwt = jwtOptionsAccessor.Value;
+
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
-                    ValidateIssuer = !string.IsNullOrWhiteSpace(issuer),
-                    ValidIssuer = issuer,
-                    ValidateAudience = !string.IsNullOrWhiteSpace(audience),
-                    ValidAudience = audience,
+                    ValidateIssuer = !string.IsNullOrWhiteSpace(jwt.Issuer),
+                    ValidIssuer = jwt.Issuer,
+                    ValidateAudience = !string.IsNullOrWhiteSpace(jwt.Audience),
+                    ValidAudience = jwt.Audience,
                     ValidateLifetime = true,
+                    ClockSkew = TimeSpan.FromMinutes(1),
                     ValidateIssuerSigningKey = true,
-                    IssuerSigningKey = string.IsNullOrWhiteSpace(signingKey)
+                    IssuerSigningKey = string.IsNullOrWhiteSpace(jwt.SigningKey)
                         ? null
-                        : new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey))
+                        : new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SigningKey))
                 };
             });
 
