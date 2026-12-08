@@ -48,6 +48,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -160,6 +161,9 @@ private val GmailBrandRed = Color(0xFFD93025)
 @Composable
 fun AuthScreen(
     initialMode: AuthMode = AuthMode.LOGIN,
+    isLoading: Boolean = false,
+    serverError: String? = null,
+    onClearServerError: () -> Unit = {},
     onLanguageChange: (AppLanguage) -> Unit,
     onBack: () -> Unit,
     onContinueOffline: () -> Unit,
@@ -174,7 +178,7 @@ fun AuthScreen(
     val financeColors = LocalFinanceColors.current
 
     var mode by rememberSaveable { mutableStateOf(initialMode) }
-    var loginMethod by rememberSaveable { mutableStateOf(LoginMethod.PHONE) }
+    var loginMethod by rememberSaveable { mutableStateOf(LoginMethod.EMAIL) }
     var usePhoneOtp by rememberSaveable { mutableStateOf(false) }
 
     // Login state
@@ -344,6 +348,7 @@ fun AuthScreen(
                                     mode = tabMode
                                     loginError = null
                                     signUpError = null
+                                    onClearServerError()
                                 },
                             shape = RoundedCornerShape(11.dp),
                             color = if (active) MaterialTheme.colorScheme.surface else Color.Transparent,
@@ -384,21 +389,11 @@ fun AuthScreen(
                 ) { currentMode ->
                     if (currentMode == AuthMode.LOGIN) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            // Sub-method toggle: [ Số điện thoại | Email ]
+                            // Sub-method toggle: [ Email | Số điện thoại ]
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                MethodPillButton(
-                                    label = tr("Số điện thoại", "Phone"),
-                                    icon = Icons.Rounded.PhoneAndroid,
-                                    selected = loginMethod == LoginMethod.PHONE,
-                                    onClick = {
-                                        loginMethod = LoginMethod.PHONE
-                                        loginError = null
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
                                 MethodPillButton(
                                     label = "Email",
                                     icon = Icons.Rounded.Email,
@@ -406,6 +401,18 @@ fun AuthScreen(
                                     onClick = {
                                         loginMethod = LoginMethod.EMAIL
                                         loginError = null
+                                        onClearServerError()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                MethodPillButton(
+                                    label = tr("Số điện thoại", "Phone"),
+                                    icon = Icons.Rounded.PhoneAndroid,
+                                    selected = loginMethod == LoginMethod.PHONE,
+                                    onClick = {
+                                        loginMethod = LoginMethod.PHONE
+                                        loginError = null
+                                        onClearServerError()
                                     },
                                     modifier = Modifier.weight(1f)
                                 )
@@ -594,9 +601,10 @@ fun AuthScreen(
                                 }
                             }
 
-                            if (loginError != null) {
+                            val displayedLoginError = loginError ?: serverError
+                            if (displayedLoginError != null) {
                                 Text(
-                                    text = loginError!!,
+                                    text = displayedLoginError,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.error
@@ -605,7 +613,9 @@ fun AuthScreen(
 
                             // Primary Forest Login CTA
                             Button(
+                                enabled = !isLoading,
                                 onClick = {
+                                    onClearServerError()
                                     if (loginMethod == LoginMethod.PHONE) {
                                         val digits = loginPhone.filter { it.isDigit() }
                                         if (digits.length < 8) {
@@ -638,14 +648,14 @@ fun AuthScreen(
                                                 "Vui lòng nhập địa chỉ email hợp lệ.",
                                                 "Please enter a valid email address."
                                             )
-                                        } else if (loginPassword.length < 6) {
+                                        } else if (loginPassword.isEmpty()) {
                                             loginError = lang.tr(
-                                                "Mật khẩu cần tối thiểu 6 ký tự.",
-                                                "Password must be at least 6 characters."
+                                                "Vui lòng nhập mật khẩu.",
+                                                "Please enter your password."
                                             )
                                         } else {
                                             loginError = null
-                                            onEmailLogin(EmailLoginPayload(loginEmail, loginPassword))
+                                            onEmailLogin(EmailLoginPayload(loginEmail.trim(), loginPassword))
                                         }
                                     }
                                 },
@@ -658,11 +668,19 @@ fun AuthScreen(
                                     .fillMaxWidth()
                                     .height(52.dp)
                             ) {
+                                if (isLoading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                }
                                 Text(
-                                    text = if (loginMethod == LoginMethod.PHONE && usePhoneOtp) {
-                                        tr("Gửi mã OTP", "Send OTP code")
-                                    } else {
-                                        tr("Đăng nhập", "Sign in")
+                                    text = when {
+                                        isLoading -> tr("Đang đăng nhập...", "Signing in...")
+                                        loginMethod == LoginMethod.PHONE && usePhoneOtp -> tr("Gửi mã OTP", "Send OTP code")
+                                        else -> tr("Đăng nhập", "Sign in")
                                     },
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
@@ -709,24 +727,7 @@ fun AuthScreen(
 
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
-                                    text = tr("Số điện thoại", "Phone number"),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                PhoneNumberFieldRow(
-                                    dialCode = signUpDialCode,
-                                    onDialCodeChange = { signUpDialCode = it },
-                                    phoneNumber = signUpPhone,
-                                    onPhoneNumberChange = {
-                                        signUpPhone = it.filter { ch -> ch.isDigit() || ch == ' ' }.take(14)
-                                        signUpError = null
-                                    }
-                                )
-                            }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = tr("Email (tùy chọn)", "Email (optional)"),
+                                    text = "Email",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -735,6 +736,7 @@ fun AuthScreen(
                                     onValueChange = {
                                         signUpEmail = it.trim()
                                         signUpError = null
+                                        onClearServerError()
                                     },
                                     placeholder = { Text("name@example.com") },
                                     leadingIcon = {
@@ -761,16 +763,34 @@ fun AuthScreen(
                             }
 
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = tr("Số điện thoại (tùy chọn)", "Phone number (optional)"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                PhoneNumberFieldRow(
+                                    dialCode = signUpDialCode,
+                                    onDialCodeChange = { signUpDialCode = it },
+                                    phoneNumber = signUpPhone,
+                                    onPhoneNumberChange = {
+                                        signUpPhone = it.filter { ch -> ch.isDigit() || ch == ' ' }.take(14)
+                                        signUpError = null
+                                    }
+                                )
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 PasswordInputField(
                                     label = tr("Mật khẩu", "Password"),
                                     value = signUpPassword,
                                     onValueChange = {
                                         signUpPassword = it
                                         signUpError = null
+                                        onClearServerError()
                                     },
                                     visible = signUpPasswordVisible,
                                     onToggleVisible = { signUpPasswordVisible = !signUpPasswordVisible },
-                                    placeholder = tr("Tối thiểu 8 ký tự", "At least 8 characters")
+                                    placeholder = tr("≥ 8 ký tự, gồm HOA, thường & số", "8+ chars: A-Z, a-z & 0-9")
                                 )
                                 if (signUpPassword.isNotEmpty()) {
                                     val (strengthLabel, strengthColor) = when (passwordStrength) {
@@ -851,9 +871,10 @@ fun AuthScreen(
                                 )
                             }
 
-                            if (signUpError != null) {
+                            val displayedSignUpError = signUpError ?: serverError
+                            if (displayedSignUpError != null) {
                                 Text(
-                                    text = signUpError!!,
+                                    text = displayedSignUpError,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.error
@@ -861,15 +882,25 @@ fun AuthScreen(
                             }
 
                             Button(
+                                enabled = !isLoading,
                                 onClick = {
+                                    onClearServerError()
                                     val digits = signUpPhone.filter { it.isDigit() }
                                     val emailTrimmed = signUpEmail.trim()
-                                    val emailInvalid = emailTrimmed.isNotEmpty() && (!emailTrimmed.contains("@") || !emailTrimmed.contains("."))
+                                    val emailInvalid = emailTrimmed.isEmpty() || !emailTrimmed.contains("@") || !emailTrimmed.contains(".")
+                                    val phoneInvalid = digits.isNotEmpty() && digits.length < 8
+                                    val passwordValid = signUpPassword.length >= 8 &&
+                                        signUpPassword.any { it.isUpperCase() } &&
+                                        signUpPassword.any { it.isLowerCase() } &&
+                                        signUpPassword.any { it.isDigit() }
                                     when {
                                         signUpName.isBlank() -> signUpError = lang.tr("Vui lòng nhập họ và tên.", "Please enter your full name.")
-                                        digits.length < 8 -> signUpError = lang.tr("Vui lòng nhập số điện thoại hợp lệ.", "Please enter a valid phone number.")
-                                        emailInvalid -> signUpError = lang.tr("Vui lòng nhập email hợp lệ.", "Please enter a valid email address.")
-                                        signUpPassword.length < 6 -> signUpError = lang.tr("Mật khẩu cần tối thiểu 6 ký tự.", "Password must be at least 6 characters.")
+                                        emailInvalid -> signUpError = lang.tr("Vui lòng nhập địa chỉ email hợp lệ.", "Please enter a valid email address.")
+                                        phoneInvalid -> signUpError = lang.tr("Số điện thoại cần tối thiểu 8 chữ số.", "Phone number must be at least 8 digits.")
+                                        !passwordValid -> signUpError = lang.tr(
+                                            "Mật khẩu cần tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và chữ số.",
+                                            "Password must be 8+ characters with uppercase, lowercase, and a digit."
+                                        )
                                         signUpPassword != signUpConfirmPassword -> signUpError = lang.tr("Mật khẩu xác nhận chưa khớp.", "Passwords do not match.")
                                         !acceptedTerms -> signUpError = lang.tr("Vui lòng đồng ý điều khoản sử dụng.", "Please accept the terms to continue.")
                                         else -> {
@@ -895,8 +926,16 @@ fun AuthScreen(
                                     .fillMaxWidth()
                                     .height(52.dp)
                             ) {
+                                if (isLoading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                }
                                 Text(
-                                    text = tr("Tạo tài khoản", "Create account"),
+                                    text = if (isLoading) tr("Đang tạo tài khoản...", "Creating account...") else tr("Tạo tài khoản", "Create account"),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )

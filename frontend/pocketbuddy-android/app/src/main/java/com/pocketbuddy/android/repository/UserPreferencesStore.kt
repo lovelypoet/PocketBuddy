@@ -14,6 +14,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.pocketbuddy.android.domain.AppLanguage
 import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.ThemeMode
+import com.pocketbuddy.android.services.AuthSession
+import com.pocketbuddy.android.services.AuthUserProfile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -35,6 +37,13 @@ class UserPreferencesStore(private val context: Context) {
         val RATE_GBP_TO_VND = doublePreferencesKey("rate_gbp_to_vnd")
         val RATE_JPY_TO_VND = doublePreferencesKey("rate_jpy_to_vnd")
         val RATES_UPDATED_AT_MILLIS = longPreferencesKey("rates_updated_at_millis")
+        val AUTH_ACCESS_TOKEN = stringPreferencesKey("auth_access_token")
+        val AUTH_REFRESH_TOKEN = stringPreferencesKey("auth_refresh_token")
+        val AUTH_ACCESS_EXPIRES_AT = longPreferencesKey("auth_access_expires_at")
+        val AUTH_REFRESH_EXPIRES_AT = longPreferencesKey("auth_refresh_expires_at")
+        val AUTH_USER_ID = stringPreferencesKey("auth_user_id")
+        val AUTH_USER_EMAIL = stringPreferencesKey("auth_user_email")
+        val AUTH_USER_DISPLAY_NAME = stringPreferencesKey("auth_user_display_name")
     }
 
     val appLanguage: Flow<AppLanguage> = context.dataStore.data.map { prefs ->
@@ -88,6 +97,25 @@ class UserPreferencesStore(private val context: Context) {
         prefs[Keys.RATES_UPDATED_AT_MILLIS] ?: 0L
     }
 
+    val authSession: Flow<AuthSession?> = context.dataStore.data.map { prefs ->
+        val access = prefs[Keys.AUTH_ACCESS_TOKEN]?.takeIf { it.isNotBlank() } ?: return@map null
+        val refresh = prefs[Keys.AUTH_REFRESH_TOKEN]?.takeIf { it.isNotBlank() } ?: return@map null
+        val userId = prefs[Keys.AUTH_USER_ID]?.takeIf { it.isNotBlank() } ?: return@map null
+        AuthSession(
+            accessToken = access,
+            refreshToken = refresh,
+            accessTokenExpiresAtMillis = prefs[Keys.AUTH_ACCESS_EXPIRES_AT] ?: 0L,
+            refreshTokenExpiresAtMillis = prefs[Keys.AUTH_REFRESH_EXPIRES_AT] ?: 0L,
+            user = AuthUserProfile(
+                id = userId,
+                email = prefs[Keys.AUTH_USER_EMAIL].orEmpty(),
+                displayName = prefs[Keys.AUTH_USER_DISPLAY_NAME].orEmpty(),
+                baseCurrency = prefs[Keys.BASE_CURRENCY] ?: "VND",
+                cycleStartDay = (prefs[Keys.CYCLE_START_DAY] ?: 1).coerceIn(1, 28)
+            )
+        )
+    }
+
     suspend fun setAppLanguage(language: AppLanguage) {
         context.dataStore.edit { it[Keys.APP_LANGUAGE] = language.code }
     }
@@ -139,6 +167,51 @@ class UserPreferencesStore(private val context: Context) {
             rates["GBP"]?.takeIf { it > 0.0 }?.let { prefs[Keys.RATE_GBP_TO_VND] = it }
             rates["JPY"]?.takeIf { it > 0.0 }?.let { prefs[Keys.RATE_JPY_TO_VND] = it }
             prefs[Keys.RATES_UPDATED_AT_MILLIS] = updatedAtMillis
+        }
+    }
+
+    suspend fun saveAuthSession(session: AuthSession) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.AUTH_ACCESS_TOKEN] = session.accessToken
+            prefs[Keys.AUTH_REFRESH_TOKEN] = session.refreshToken
+            prefs[Keys.AUTH_ACCESS_EXPIRES_AT] = session.accessTokenExpiresAtMillis
+            prefs[Keys.AUTH_REFRESH_EXPIRES_AT] = session.refreshTokenExpiresAtMillis
+            prefs[Keys.AUTH_USER_ID] = session.user.id
+            prefs[Keys.AUTH_USER_EMAIL] = session.user.email
+            prefs[Keys.AUTH_USER_DISPLAY_NAME] = session.user.displayName
+            if (session.user.displayName.isNotBlank()) {
+                prefs[Keys.USER_NAME] = session.user.displayName.take(32)
+            }
+            if (session.user.baseCurrency.isNotBlank()) {
+                prefs[Keys.BASE_CURRENCY] = SupportedCurrencies.of(session.user.baseCurrency).code
+            }
+            prefs[Keys.CYCLE_START_DAY] = session.user.cycleStartDay.coerceIn(1, 28)
+        }
+    }
+
+    suspend fun updateAuthProfile(profile: AuthUserProfile) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.AUTH_USER_EMAIL] = profile.email
+            prefs[Keys.AUTH_USER_DISPLAY_NAME] = profile.displayName
+            if (profile.displayName.isNotBlank()) {
+                prefs[Keys.USER_NAME] = profile.displayName.take(32)
+            }
+            if (profile.baseCurrency.isNotBlank()) {
+                prefs[Keys.BASE_CURRENCY] = SupportedCurrencies.of(profile.baseCurrency).code
+            }
+            prefs[Keys.CYCLE_START_DAY] = profile.cycleStartDay.coerceIn(1, 28)
+        }
+    }
+
+    suspend fun clearAuthSession() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.AUTH_ACCESS_TOKEN)
+            prefs.remove(Keys.AUTH_REFRESH_TOKEN)
+            prefs.remove(Keys.AUTH_ACCESS_EXPIRES_AT)
+            prefs.remove(Keys.AUTH_REFRESH_EXPIRES_AT)
+            prefs.remove(Keys.AUTH_USER_ID)
+            prefs.remove(Keys.AUTH_USER_EMAIL)
+            prefs.remove(Keys.AUTH_USER_DISPLAY_NAME)
         }
     }
 }

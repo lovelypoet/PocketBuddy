@@ -2,7 +2,7 @@
 
 > Cập nhật liên tục sau mỗi milestone hoặc mỗi lần phát hiện/sửa bug.
 > **Cập nhật gần nhất:** 2026-12-08
-> **Nhánh hiện tại:** `feat/android-phase1-screens` (tách từ `feat/android-budgets-reconcile`)
+> **Nhánh hiện tại:** `feat/android-auth-api` (tách từ `origin/main` sau khi merge PR #5 & PR #6)
 
 ---
 
@@ -126,7 +126,17 @@
   - **54/54 JVM unit tests PASS** (+12 test mới: `SmartCategorizerTest`, `FinanceInsightsEngineTest`, `ReceiptOcrParserTest`), **0 lỗi, 0 cảnh báo compiler**.
   - **Android 15 Emulator E2E (`scratch/e2e_smart_ondevice.py`): 12/12 PASS · 0 crash · 0% lọt chữ Việt ở bản EN** (Voice/Scan bar → WinMart+ VND OCR → Editor prefill & save → Carrefour EUR cross-currency preview → Spoken VI normalization + Duplicate Guard → SmartInsightsCard song ngữ VI & EN).
   - **Codex CLI UI/UX Judge (2 vòng trên ảnh chụp thật): 7,2/10 → 8,7/10** (Home Quick-Add `9,0`, WinMart Scanner `9,1`, Editor `8,9`, Carrefour EN `8,8`) + chốt luôn 4 tinh chỉnh toán học/ngôn ngữ cuối (fix trọng số cuối tuần khi dữ liệu thưa `295k/8d → ~1.143.000đ`, `ceil` ngày chạm mức `ngày 11`, đồng bộ tên tab `Giao dịch`, bỏ chữ `OCR` thừa).
-  - Sửa luôn phép làm tròn tỷ lệ `DonutSpendingChart` để tổng luôn đạt đúng `100%` (khắc phục trường hợp `62% + 37% = 99%`).
+  - Sửa luôn phép làm tròn tỷ lệ `DonutSpendingChart` để tổng luôn đạt đúng `100%` (khắc phục trường hợp `62% + 37% = 99%`). Đã merge PR #5 vào `main`.
+
+### 2026-12-08 — Milestone 11: Nối xác thực thật JWT/Refresh Token với Render Backend (`feat/android-auth-api`)
+- **Kết nối `PocketBuddy.Api` live tại `https://pocketbuddy-api.onrender.com` (`BuildConfig.API_BASE_URL`):**
+  - `services/AuthApiService.kt`: Bộ gọi API `/api/auth` thuần `HttpURLConnection + Gson` (0 KB thư viện ngoài, timeout `25s` chịu được cold-start Render free tier), hỗ trợ đủ `register`, `login`, `refresh` (token rotation), `logout`, `me`, và sẵn sàng `google` (`idToken`) / `facebook` (`accessToken`); bóc lỗi `ProblemDetails` + bản địa hóa lỗi `400/401/409/423` song ngữ `VI`/`EN`.
+  - `repository/UserPreferencesStore.kt` & `app/PocketBuddyViewModel.kt`: Lưu phiên `AuthSession` trong `DataStore`, tự gia hạn `accessToken` ngầm khi khởi động, đồng bộ hồ sơ `displayName`/`baseCurrency`/`cycleStartDay` từ `/api/auth/me` (tự retry bằng refresh token nếu `401`) và thu hồi token khi Đăng xuất.
+  - `features/auth/AuthScreen.kt` & `features/settings/SettingsScreen.kt`: Đặt **Email** làm tab mặc định, yêu cầu Email & khớp chính xác luật mật khẩu ASP.NET Identity (`>= 8` ký tự gồm chữ hoa, chữ thường, chữ số), hiện vòng xoay Loading & lỗi server ngay trong form; hiển thị thẻ **Tài khoản đã kết nối** (`Đồng bộ` · `Đăng xuất` có xác nhận) trong Cài đặt.
+- **Kiểm thử & Xác minh live:**
+  - **61/61 JVM unit tests PASS** (+4 test mới `AuthApiServiceTest`), **0 cảnh báo compiler**.
+  - **Live Render API smoke-test (`https://pocketbuddy-api.onrender.com`):** **5/5 PASS** (`register 201 → me 200 → refresh rotated 200 → login 200 → logout 204`).
+  - **Android 15 Emulator Live Auth E2E (`scratch/e2e_auth_api_live.py`):** **7/7 PASS · 0 crash** (`AUTH-01` Email default → `AUTH-02` `POST /api/auth/register` live lên Render & về Home chào đúng tên → `AUTH-03` thẻ Tài khoản đã kết nối trong Cài đặt → `AUTH-04` `GET /api/auth/me` xác thực JWT → `AUTH-05` `POST /api/auth/logout` thu hồi token → `AUTH-06` `POST /api/auth/login` đăng nhập lại → `AUTH-07` logcat sạch) + đã kiểm duyệt trực quan đủ 3 ảnh chụp màn hình.
 
 ---
 
@@ -147,5 +157,6 @@
 ---
 
 ## 4. Bước tiếp theo ngay bây giờ (Next Actions)
-1. **Commit & Push nhánh `feat/android-smart-ondevice`** (sau khi người dùng xác nhận) để lưu trữ toàn bộ tính năng AI On-Device (Chặng A + Chặng B).
-2. **Final Quality Gate (`C-25`, `C-04`, `C-31 → C-37`):** Kiểm tra Dark Mode + Font scale 150% trên cả VI & EN, thiết lập GitHub Actions Android CI, và 7 cổng Code Review trước Phase 2 UAT trên điện thoại Honor thật.
+1. **Commit & Push nhánh `feat/android-auth-api`** (sau khi người dùng xác nhận) để tạo PR merge vào `main`.
+2. **Tùy chọn nâng cấp Auth sau này:** Gắn Google Credential Manager (`idToken` → `/api/auth/google`) & Facebook SDK (`accessToken` → `/api/auth/facebook`) khi Backend cấu hình xong Client ID trên Render.
+3. **Final Quality Gate & Cài đặt bản thật lên điện thoại Honor** khi người dùng sẵn sàng kiểm thử thực tế.

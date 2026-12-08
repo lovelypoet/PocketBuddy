@@ -33,6 +33,9 @@ import com.pocketbuddy.android.domain.parser.QuickAddParseResult
 import com.pocketbuddy.android.domain.parser.ReceiptOcrParser
 import com.pocketbuddy.android.domain.parser.ReceiptParseResult
 import com.pocketbuddy.android.domain.parser.VietnameseQuickAddParser
+import com.pocketbuddy.android.services.AuthApiException
+import com.pocketbuddy.android.services.AuthApiService
+import com.pocketbuddy.android.services.AuthSession
 import com.pocketbuddy.android.services.BackupPreview
 import com.pocketbuddy.android.services.ExchangeRateSyncService
 import com.pocketbuddy.android.services.NotificationIngestionReport
@@ -91,8 +94,18 @@ class PocketBuddyViewModel(
     private val _isSyncingRates = MutableStateFlow(false)
     val isSyncingRates: StateFlow<Boolean> = _isSyncingRates.asStateFlow()
 
+    val authSession: StateFlow<AuthSession?> = preferences.authSession
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _isAuthLoading = MutableStateFlow(false)
+    val isAuthLoading: StateFlow<Boolean> = _isAuthLoading.asStateFlow()
+
+    private val _authErrorMessage = MutableStateFlow<String?>(null)
+    val authErrorMessage: StateFlow<String?> = _authErrorMessage.asStateFlow()
+
     init {
         autoSyncExchangeRatesIfStale()
+        autoRefreshAuthSessionIfNeeded()
     }
 
     val onboardingCompleted: StateFlow<Boolean?> = preferences.onboardingCompleted
@@ -792,6 +805,162 @@ class PocketBuddyViewModel(
                 cycleStartDay = cycleStartDay
             )
             _snackbarMessages.tryEmit(appLanguage.value.tr("Đã cập nhật hồ sơ cá nhân", "Profile updated"))
+        }
+    }
+
+    fun clearAuthError() {
+        _authErrorMessage.value = null
+    }
+
+    private fun autoRefreshAuthSessionIfNeeded() {
+        viewModelScope.launch {
+            val session = preferences.authSession.first() ?: return@launch
+            if (session.isRefreshTokenExpired()) {
+                preferences.clearAuthSession()
+                return@launch
+            }
+            if (session.isAccessTokenExpired()) {
+                AuthApiService.refresh(session.refreshToken).fold(
+                    onSuccess = { refreshed -> preferences.saveAuthSession(refreshed) },
+                    onFailure = { err ->
+                        if (err is AuthApiException && err.statusCode == 401) {
+                            preferences.clearAuthSession()
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    fun loginWithEmail(
+        email: String,
+        password: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_isAuthLoading.value) return
+        viewModelScope.launch {
+            _isAuthLoading.value = true
+            _authErrorMessage.value = null
+            val result = AuthApiService.login(email = email, password = password)
+            _isAuthLoading.value = false
+            result.fold(
+                onSuccess = { session ->
+                    preferences.saveAuthSession(session)
+                    val display = session.user.displayName.ifBlank { session.user.email }
+                    _snackbarMessages.tryEmit(
+                        appLanguage.value.tr(
+                            "Chào mừng trở lại, $display!",
+                            "Welcome back, $display!"
+                        )
+                    )
+                    onSuccess()
+                },
+                onFailure = { err ->
+                    _authErrorMessage.value = AuthApiService.localizeError(err, appLanguage.value)
+                }
+            )
+        }
+    }
+
+    fun registerWithEmail(
+        fullName: String,
+        email: String,
+        password: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_isAuthLoading.value) return
+        viewModelScope.launch {
+            _isAuthLoading.value = true
+            _authErrorMessage.value = null
+            val result = AuthApiService.register(
+                email = email,
+                password = password,
+                displayName = fullName.trim().takeIf { it.isNotEmpty() },
+                baseCurrency = baseCurrency.value,
+                cycleStartDay = cycleStartDay.value
+            )
+            _isAuthLoading.value = false
+            result.fold(
+                onSuccess = { session ->
+                    preferences.saveAuthSession(session)
+                    val display = session.user.displayName.ifBlank { session.user.email }
+                    _snackbarMessages.tryEmit(
+                        appLanguage.value.tr(
+                            "Đã tạo tài khoản thành công · Chào $display!",
+                            "Account created · Welcome, $display!"
+                        )
+                    )
+                    onSuccess()
+                },
+                onFailure = { err ->
+                    _authErrorMessage.value = AuthApiService.localizeError(err, appLanguage.value)
+                }
+            )
+        }
+    }
+
+    fun syncCloudProfile() {
+        val current = authSession.value ?: return
+        if (_isAuthLoading.value) return
+        viewModelScope.launch {
+            _isAuthLoading.value = true
+            var activeSession = current
+            if (activeSession.isAccessTokenExpired()) {
+                val refreshed = AuthApiService.refresh(activeSession.refreshToken).getOrNull()
+                if (refreshed != null) {
+                    preferences.saveAuthSession(refreshed)
+                    activeSession = refreshed
+                }
+            }
+            var meResult = AuthApiService.fetchMe(activeSession.accessToken)
+            if (meResult.isFailure && (meResult.exceptionOrNull() as? AuthApiException)?.statusCode == 401) {
+                val refreshed = AuthApiService.refresh(activeSession.refreshToken).getOrNull()
+                if (refreshed != null) {
+                    preferences.saveAuthSession(refreshed)
+                    meResult = AuthApiService.fetchMe(refreshed.accessToken)
+                }
+            }
+            _isAuthLoading.value = false
+            meResult.fold(
+                onSuccess = { profile ->
+                    preferences.updateAuthProfile(profile)
+                    _snackbarMessages.tryEmit(
+                        appLanguage.value.tr(
+                            "Phiên đăng nhập hợp lệ (${profile.email})",
+                            "Cloud session verified (${profile.email})"
+                        )
+                    )
+                },
+                onFailure = { err ->
+                    if (err is AuthApiException && err.statusCode == 401) {
+                        preferences.clearAuthSession()
+                        _snackbarMessages.tryEmit(
+                            appLanguage.value.tr(
+                                "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+                                "Session expired. Please sign in again."
+                            )
+                        )
+                    } else {
+                        _snackbarMessages.tryEmit(AuthApiService.localizeError(err, appLanguage.value))
+                    }
+                }
+            )
+        }
+    }
+
+    fun logout() {
+        val current = authSession.value
+        viewModelScope.launch {
+            _isAuthLoading.value = true
+            if (current != null) {
+                // Best-effort revoke refresh token on server; always clear local session even if offline
+                AuthApiService.logout(current.accessToken, current.refreshToken)
+            }
+            preferences.clearAuthSession()
+            _isAuthLoading.value = false
+            _snackbarMessages.tryEmit(
+                appLanguage.value.tr("Đã đăng xuất tài khoản", "Signed out")
+            )
         }
     }
 

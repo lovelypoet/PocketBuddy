@@ -115,6 +115,9 @@ fun PocketBuddyAppUi(
     val exchangeRatesToVnd by viewModel.exchangeRatesToVnd.collectAsStateWithLifecycle()
     val exchangeRatesUpdatedAtMillis by viewModel.exchangeRatesUpdatedAtMillis.collectAsStateWithLifecycle()
     val isSyncingRates by viewModel.isSyncingRates.collectAsStateWithLifecycle()
+    val authSession by viewModel.authSession.collectAsStateWithLifecycle()
+    val isAuthLoading by viewModel.isAuthLoading.collectAsStateWithLifecycle()
+    val authErrorMessage by viewModel.authErrorMessage.collectAsStateWithLifecycle()
     val selectedMonth by viewModel.selectedMonth.collectAsStateWithLifecycle()
     val overallPeriodMode by viewModel.overallPeriodMode.collectAsStateWithLifecycle()
     val selectedWeekStart by viewModel.selectedWeekStart.collectAsStateWithLifecycle()
@@ -153,7 +156,7 @@ fun PocketBuddyAppUi(
     var prefillDate by remember { mutableStateOf<LocalDate?>(null) }
     var authOverlayMode by remember { mutableStateOf<AuthMode?>(null) }
 
-    // Full-screen Login / Sign Up UI overlay (accessible from both Onboarding Step 1 and Settings; backend-ready)
+    // Full-screen Login / Sign Up UI overlay wired live to PocketBuddy.Api (/api/auth)
     if (authOverlayMode != null) {
         val authSnackbarHost = remember { SnackbarHostState() }
         fun showAuthPreviewToast(vi: String, en: String) {
@@ -164,51 +167,69 @@ fun PocketBuddyAppUi(
         Box(modifier = Modifier.fillMaxSize()) {
             AuthScreen(
                 initialMode = authOverlayMode!!,
+                isLoading = isAuthLoading,
+                serverError = authErrorMessage,
+                onClearServerError = viewModel::clearAuthError,
                 onLanguageChange = viewModel::setAppLanguage,
-                onBack = { authOverlayMode = null },
+                onBack = {
+                    viewModel.clearAuthError()
+                    authOverlayMode = null
+                },
                 onContinueOffline = {
+                    viewModel.clearAuthError()
                     authOverlayMode = null
                     if (onboardingCompleted == false) {
                         viewModel.skipOnboarding()
                     }
                 },
-                onPhoneLogin = { payload ->
+                onPhoneLogin = {
                     showAuthPreviewToast(
-                        "Đăng nhập SĐT ${payload.dialCode} ${payload.phoneNumber} sẽ hoạt động khi bật đồng bộ đám mây",
-                        "Phone sign-in will activate once cloud sync is enabled"
+                        "Đăng nhập bằng SĐT đang được phát triển — hãy dùng tab Email nhé!",
+                        "Phone sign-in is coming soon — please use the Email tab!"
                     )
                 },
                 onEmailLogin = { payload ->
-                    showAuthPreviewToast(
-                        "Đăng nhập ${payload.email} sẽ hoạt động khi bật đồng bộ đám mây",
-                        "Email sign-in will activate once cloud sync is enabled"
+                    viewModel.loginWithEmail(
+                        email = payload.email,
+                        password = payload.password,
+                        onSuccess = {
+                            authOverlayMode = null
+                            if (onboardingCompleted == false) {
+                                viewModel.skipOnboarding()
+                            }
+                        }
                     )
                 },
                 onSignUp = { payload ->
-                    showAuthPreviewToast(
-                        "Tài khoản ${payload.fullName} sẽ được tạo khi kết nối dịch vụ đám mây",
-                        "Account creation will activate once cloud sync is enabled"
+                    viewModel.registerWithEmail(
+                        fullName = payload.fullName,
+                        email = payload.email,
+                        password = payload.password,
+                        onSuccess = {
+                            authOverlayMode = null
+                            if (onboardingCompleted == false) {
+                                viewModel.skipOnboarding()
+                            }
+                        }
                     )
                 },
-                onSocialLogin = { provider, activeMode ->
+                onSocialLogin = { provider, _ ->
                     val providerLabel = if (provider == SocialAuthProvider.FACEBOOK) "Facebook" else "Gmail"
-                    val actionVi = if (activeMode == AuthMode.LOGIN) "Đăng nhập" else "Đăng ký"
-                    val actionEn = if (activeMode == AuthMode.LOGIN) "sign-in" else "sign-up"
                     showAuthPreviewToast(
-                        "$actionVi $providerLabel sẽ hoạt động khi bật đồng bộ đám mây",
-                        "$providerLabel $actionEn will activate once cloud sync is enabled"
+                        "$providerLabel đang chờ cấu hình OAuth Client ID trên máy chủ — bạn có thể đăng nhập ngay bằng Email!",
+                        "$providerLabel is waiting for server OAuth Client ID setup — you can sign in with Email now!"
                     )
                 },
-                onVerifyOtp = { dial, phone, code ->
+                onVerifyOtp = { _, _, _ ->
                     showAuthPreviewToast(
-                        "Đã nhận mã $code cho $dial $phone · Chờ kết nối xác thực đám mây",
-                        "Code $code received for $dial $phone · Waiting for cloud sync"
+                        "Xác thực OTP SMS đang được phát triển — hãy dùng tab Email nhé!",
+                        "SMS OTP verification is coming soon — please use the Email tab!"
                     )
                 },
-                onRequestPasswordReset = { contact ->
+                onRequestPasswordReset = { _ ->
                     showAuthPreviewToast(
-                        "Yêu cầu đặt lại mật khẩu cho $contact sẽ được gửi khi bật dịch vụ đám mây",
-                        "Password reset for $contact will activate once cloud sync is enabled"
+                        "Tính năng đặt lại mật khẩu qua Email sẽ sớm mở trên máy chủ.",
+                        "Email password reset will be enabled on the server soon."
                     )
                 }
             )
@@ -585,6 +606,8 @@ fun PocketBuddyAppUi(
                         exchangeRatesToVnd = exchangeRatesToVnd,
                         exchangeRatesUpdatedAtMillis = exchangeRatesUpdatedAtMillis,
                         isSyncingRates = isSyncingRates,
+                        authSession = authSession,
+                        isAuthLoading = isAuthLoading,
                         bankListenerEnabled = bankListenerEnabled,
                         debugLogEnabled = debugLogEnabled,
                         categories = categories,
@@ -605,7 +628,12 @@ fun PocketBuddyAppUi(
                             navController.popBackStack()
                             viewModel.reopenOnboarding()
                         },
-                        onOpenAuth = { mode -> authOverlayMode = mode },
+                        onOpenAuth = { mode ->
+                            viewModel.clearAuthError()
+                            authOverlayMode = mode
+                        },
+                        onSyncCloudProfile = viewModel::syncCloudProfile,
+                        onLogout = viewModel::logout,
                         onShowMessage = { msg ->
                             coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                         }
