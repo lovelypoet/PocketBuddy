@@ -152,4 +152,28 @@ object CurrencyConverter {
         }
         return if (info.symbolPrefix) "${info.symbol}$numStr" else "$numStr${info.symbol}"
     }
+
+    /**
+     * Formats an offline exchange rate pair in the natural >= 1.0 direction (e.g., "1 EUR ≈ 27.500đ").
+     */
+    fun formatExchangeRateLabel(
+        fromCode: String,
+        toCode: String,
+        ratesToVnd: Map<String, Double> = SupportedCurrencies.defaultRatesToVnd
+    ): String {
+        val from = SupportedCurrencies.of(fromCode)
+        val to = SupportedCurrencies.of(toCode)
+        if (from.code == to.code) return "1 ${from.code} = 1 ${to.code}"
+        val fromRate = (ratesToVnd[from.code] ?: from.defaultRateToVnd).coerceAtLeast(0.0001)
+        val toRate = (ratesToVnd[to.code] ?: to.defaultRateToVnd).coerceAtLeast(0.0001)
+        val direct = fromRate / toRate
+        return if (direct >= 1.0) {
+            val targetMinor = (direct * to.minorUnitFactor.toDouble()).roundToLong()
+            "1 ${from.code} ≈ ${formatMoney(targetMinor, to.code)}"
+        } else {
+            val inverse = toRate / fromRate
+            val sourceMinor = (inverse * from.minorUnitFactor.toDouble()).roundToLong()
+            "1 ${to.code} ≈ ${formatMoney(sourceMinor, from.code)}"
+        }
+    }
 }

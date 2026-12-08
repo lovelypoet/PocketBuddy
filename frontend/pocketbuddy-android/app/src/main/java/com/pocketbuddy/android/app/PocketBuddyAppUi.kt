@@ -172,7 +172,8 @@ fun PocketBuddyAppUi(
         TopTab.HOME.route -> if (userName.isNotBlank()) "Chào ${userName.trim()}!" else currentTab.title
         else -> currentTab.title
     }
-    val showFab = currentRoute == TopTab.HOME.route || currentRoute == TopTab.TRANSACTIONS.route
+    val showFab = currentRoute == TopTab.HOME.route ||
+        (currentRoute == TopTab.TRANSACTIONS.route && transactions.isNotEmpty())
 
     fun navigateToTab(route: String) {
         navController.navigate(route) {
@@ -283,7 +284,7 @@ fun PocketBuddyAppUi(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     actionColor = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
                 )
             }
         }
@@ -373,6 +374,12 @@ fun PocketBuddyAppUi(
                         onClearCategoryFilter = { viewModel.setTransactionCategoryFilter(null) },
                         onSelectTransaction = { detail ->
                             editingTransaction = detail
+                            prefillQuickAdd = null
+                            prefillDate = null
+                            showTransactionSheet = true
+                        },
+                        onAddTransaction = {
+                            editingTransaction = null
                             prefillQuickAdd = null
                             prefillDate = null
                             showTransactionSheet = true

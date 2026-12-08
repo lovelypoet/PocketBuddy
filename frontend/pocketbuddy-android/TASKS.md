@@ -32,10 +32,10 @@
 - [-] **C-19** Màn hình Đăng ký / Đăng nhập *(Giai đoạn 2 khi nối `PocketBuddy.Api` — Giai đoạn 1 dùng chế độ Offline Guest)*
 - [x] **C-20** Màn hình **Hôm nay (Home)** (`US-12B`: Trạng thái ngày + Thanh mục tiêu chi tiêu/ngày + Banner ngân hàng + Ô nhập nhanh 1 dòng tối giản không chip gợi ý + Giao dịch hôm nay)
 - [x] **C-21** Màn hình **Tổng quan (Overall)** (`US-13A/B/C`, `US-14`: `[ Theo tuần | Theo tháng ]`, Calendar tháng 7 cột + query SQLite chi tiết theo ngày + nút `+ Thêm`, Biểu đồ cột 7 ngày Tuần, Biểu đồ Donut chạm lọc danh mục)
-- [/] **C-22** Màn hình **Giao dịch (Transactions) & Sheet nhập tay** (`US-04`, `US-07`, `US-08`):
-  - [x] Danh sách nhóm theo ngày, tìm kiếm, lọc Loại / Ví / Danh mục, tách món `TransactionItem`, chuyển ví chéo tiền tệ (`EUR ↔ VND`), ẩn Cửa hàng khi Chuyển ví
-  - [x] Hộp thoại xác nhận trước khi xóa giao dịch (`BUG-005`)
-  - [ ] Nâng cấp **Bàn phím máy tính tài chính (`+ - × ÷ 000 =`)** ngay trong `TransactionEditorSheet`
+- [x] **C-22** Màn hình **Giao dịch (Transactions) & Sheet nhập tay** (`US-04`, `US-07`, `US-08`):
+  - [x] Danh sách nhóm theo ngày (ghi rõ nhãn `Chi/Thu` + đơn vị tiền, dòng chuyển ví chéo tiền tệ căn thẳng cột phải không cắt tên ví), tìm kiếm nền trắng, bộ lọc pill Loại / Ví / Danh mục, thẻ trống **PocketFrog Detective** (ẩn FAB trùng lặp khi trống)
+  - [x] Hộp thoại xác nhận trước khi xóa giao dịch (`BUG-005`) + Material 3 `DatePickerDialog` chọn ngày tùy ý
+  - [x] Nâng cấp toàn diện `TransactionEditorSheet`: **Bàn phím máy tính tài chính 5×4 (`+ − × ÷ 000 / , =`)**, lưới danh mục 3 cột trực quan có dấu tích, thẻ chuyển ví cặp `Từ ví ⇄ Đến ví` kèm nút `Đảo chiều` & thẻ **Ước tính / Thực nhận** chéo tiền tệ minh bạch tỷ giá tham khảo (qua 3 vòng Codex CLI Judge đạt **8,8/10**)
 - [/] **C-23** Màn hình **Ngân sách & Ví & Hộp thư ngân hàng**:
   - [x] Ngân sách tháng cảnh báo 80%/100%, Ví tự tạo đa tiền tệ (`VND/EUR/USD/GBP/JPY`, lưới loại ví 2×2 có icon, dropdown tiền tệ, số dư chữ lớn `32sp`/`24sp`/`18sp`, Progressive Disclosure theo loại ví với công tắc `Switch` tách riêng, Sticky Header/Footer, Snackbar xanh thương hiệu — Codex UI Judge chấm **9,1/10**), Hộp thư hỗ trợ 14 mẫu VN + quốc tế (gồm SHB, BNP Paribas, Revolut, Wise)
   - [ ] Thêm tính năng **Đối soát số dư thực tế (Reconcile)** trong màn hình Ví (`US-18`)
@@ -63,12 +63,13 @@
 ## PHASE 2: TESTING & QA (Sheet `Testing`)
 
 ### 2.1 Unit & Integration Testing
-- [/] **T-01** Viết unit test cho các module lõi (24/24 passed):
+- [/] **T-01** Viết unit test cho các module lõi (30/30 passed):
   - [x] `VietnameseQuickAddParserTest` (9 tests — gồm cả đa tiền tệ `4.5€`, `$15`, `25 euro`)
   - [x] `VietnameseBankNotificationParserTest` (8 tests — 14 mẫu VN + quốc tế + mẫu thật BNP Paribas `2.00 € / M. GIA PHAM`, số tiền Pháp `1 250,50 €` & chặn `Clé Digitale`)
   - [x] `FormatUtilsTest` (4 tests)
-  - [x] `CurrencyConverterTest` (3 tests — quy đổi tỷ giá offline & làm tròn minor-unit)
-  - [ ] `DailyTargetCalculationTest` & `CalculatorEvaluatorTest` (khi làm bàn phím máy tính)
+  - [x] `CurrencyConverterTest` (4 tests — quy đổi tỷ giá offline, làm tròn minor-unit & `formatExchangeRateLabel`)
+  - [x] `FinancialCalculatorEvaluatorTest` (5 tests — thứ tự ưu tiên nhân/chia trước cộng/trừ, chia 0, phím `000`/`,`, làm tròn minor-unit VND/EUR)
+  - [ ] `DailyTargetCalculationTest` (khi nâng cấp màn Ngân sách)
 - [ ] **T-02** Viết integration / instrumented test cho `PocketBuddyRepository` (Room in-memory DB: cộng trừ số dư, chuyển ví không lệch Thu/Chi, đối soát, dedup 15s, backup/restore)
 - [ ] **T-03** Test truy vấn database theo ngày/tuần/tháng & tính toàn vẹn khóa ngoại CASCADE (`Transaction` → `TransactionItem`, `Category` → `Budget`)
 - [ ] **T-04** Xuất báo cáo JaCoCo Coverage cho tầng `domain` & `repository` — **mục tiêu ≥ 70%**
