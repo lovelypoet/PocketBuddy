@@ -62,7 +62,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.pocketbuddy.android.app.theme.LocalFinanceColors
+import com.pocketbuddy.android.components.FrogMood
 import com.pocketbuddy.android.components.PocketCard
+import com.pocketbuddy.android.components.PocketFrogEmptyStateCard
 import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
 import com.pocketbuddy.android.domain.model.AccountEntity
@@ -152,9 +154,9 @@ fun BankInboxScreen(
                         )
                         Text(
                             text = if (permissionGranted) {
-                                "Chỉ đọc nội dung thông báo trên máy (không kết nối ngân hàng). Hỗ trợ mẫu VN & quốc tế: SHB, MB, VCB, TCB, BIDV, ACB, TPBank, VPBank, MoMo, ZaloPay, BNP Paribas, Revolut, Wise."
+                                "Chỉ đọc thông báo trên máy (không đăng nhập ngân hàng). Hỗ trợ 14 mẫu VN & quốc tế."
                             } else {
-                                "Tùy chọn: chỉ đọc nội dung thông báo trên máy để gợi ý vào Hộp thư (KHÔNG đăng nhập ngân hàng). Android 13+ cài APK ngoài: mở Thông tin app → ⋮ → Cho phép cài đặt bị hạn chế trước."
+                                "Tùy chọn: chỉ đọc nội dung thông báo trên máy để gợi ý vào Hộp thư (KHÔNG đăng nhập ngân hàng)."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -163,26 +165,13 @@ fun BankInboxScreen(
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Button(
+                    onClick = {
+                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    },
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Button(
-                        onClick = {
-                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(if (permissionGranted) "Mở cài đặt quyền" else "Cấp quyền ngay")
-                    }
-                    OutlinedButton(
-                        onClick = { showSimulator = true },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Rounded.Science, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Giả lập test")
-                    }
+                    Text(if (permissionGranted) "Mở cài đặt quyền thông báo" else "Cấp quyền đọc thông báo")
                 }
             }
         }
@@ -199,23 +188,28 @@ fun BankInboxScreen(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
-                TextButton(onClick = { showDebugLogs = !showDebugLogs }) {
-                    Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (showDebugLogs) "Ẩn nhật ký" else "Nhật ký (${debugLogs.size})")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { showSimulator = true }) {
+                        Icon(Icons.Rounded.Science, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Thử mẫu")
+                    }
+                    TextButton(onClick = { showDebugLogs = !showDebugLogs }) {
+                        Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(if (showDebugLogs) "Ẩn log" else "Log (${debugLogs.size})")
+                    }
                 }
             }
         }
 
         if (pendingNotifications.isEmpty()) {
             item(key = "inbox_empty") {
-                PocketCard {
-                    Text(
-                        text = "Hộp thư trống. Khi có biến động số dư từ ngân hàng/ví điện tử, giao dịch sẽ tự xuất hiện tại đây (đã lọc quảng cáo & OTP). Bạn có thể bấm \"Giả lập test\" ở trên để thử ngay!",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                PocketFrogEmptyStateCard(
+                    title = "Hộp thư ngân hàng đang trống",
+                    subtitle = "Khi có biến động số dư từ ngân hàng/ví (đã chặn OTP & quảng cáo), giao dịch sẽ hiện ở đây chờ bạn duyệt 1 chạm.",
+                    mood = FrogMood.DETECTIVE
+                )
             }
         } else {
             items(items = pendingNotifications, key = { "pending_${it.id}" }) { pending ->

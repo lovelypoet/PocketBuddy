@@ -1,8 +1,8 @@
 # PROGRESS — PocketBuddy Android Journal & Bug Tracker
 
 > Cập nhật liên tục sau mỗi milestone hoặc mỗi lần phát hiện/sửa bug.
-> **Cập nhật gần nhất:** 2026-12-07
-> **Nhánh hiện tại:** `feat/android-overall-screen` (tách từ `feat/android-app`)
+> **Cập nhật gần nhất:** 2026-12-08
+> **Nhánh hiện tại:** `feat/android-transaction-editor-v2` (tách từ `feat/android-pocketfrog-splash`)
 
 ---
 
@@ -10,8 +10,8 @@
 
 | Phase (theo PM Excel) | Tiến độ hiện tại | Trạng thái |
 | :--- | :--- | :---: |
-| **Phase 1 — Coding** | Hoàn thiện Room v2 đa tiền tệ (`VND/EUR/USD/GBP/JPY`), Onboarding Wizard 3 bước, Ví & Thêm ví mới chuẩn 5 nâng cấp UI/UX (đã qua **Codex CLI UI Judge 2 vòng đạt 9,1/10**), 5 tab (`Hôm nay · Tổng quan · Giao dịch · Ngân sách · Ví`) + Hộp thư 14 mẫu VN/Quốc tế + Cài đặt tỷ giá offline. Còn lại: Bàn phím máy tính tài chính, Đối soát ví, CI GitHub Actions, Code Review Gate. | `Đang thực hiện (~85%)` |
-| **Phase 2 — Testing & UAT** | Đã có **22/22 unit tests pass** (`QuickAdd: 9`, `BankParser: 6`, `FormatUtils: 4`, `CurrencyConverter: 3`, 0 compiler warnings) + chạy thật trên HONOR VKJ-NX9 + kiểm duyệt visual 2 vòng trên Pixel 7 Emulator bằng Codex CLI. Chưa chạy Coverage ≥ 70%, Room integration test, UAT. | `Mới bắt đầu (~24%)` |
+| **Phase 1 — Coding** | Hoàn thiện Room v2 đa tiền tệ (`VND/EUR/USD/GBP/JPY`), Onboarding MVP 5 bước đồng nhất tone sáng (Codex **9,0/10**), Linh vật PocketFrog + Splash 60fps + Adaptive Icon, Ví & Thêm ví mới (Codex **9,1/10**), **Màn Thêm giao dịch v2 tích hợp Bàn phím máy tính 5×4 + Lưới danh mục 3 cột + Chuyển ví đa tiền tệ (`C-22`, Codex 8,8/10)**, 5 tab + Hộp thư 14 mẫu VN/Quốc tế (đã vá mẫu thật BNP Paribas). Còn lại: Nâng cấp Ngân sách & Đối soát ví (`C-23`), Dark Mode & Font scale (`C-25`), CI GitHub Actions (`C-04`), Code Review Gate (`C-31→C-37`). | `Đang thực hiện (~90%)` |
+| **Phase 2 — Testing & UAT** | Đã có **30/30 unit tests pass** (`QuickAdd: 9`, `BankParser: 8`, `Calculator: 5`, `FormatUtils: 4`, `CurrencyConverter: 4`, 0 compiler warnings) + chạy thật trên HONOR VKJ-NX9 + kiểm duyệt visual đa vòng trên Pixel 7 Emulator bằng Codex CLI. Chưa chạy Coverage ≥ 70%, Room integration test, UAT. | `Mới bắt đầu (~30%)` |
 | **Phase 3 — Launch** | Chờ hoàn tất Phase 1 & 2. | `Chưa bắt đầu (0%)` |
 
 ---
@@ -40,7 +40,30 @@
 - **5 Nâng cấp UI/UX nhóm màn `Ví & Tài khoản`, `Thêm ví mới` và `Onboarding` + Vòng lặp Builder (Antigravity) ↔ Judge (Codex CLI `codex exec -s read-only -i ...`):**
   - *Vòng 1 (Codex chấm **8,7/10**):* Chuyển Loại ví sang lưới `WalletTypeGrid2x2` có icon & dấu tích; chuyển Tiền tệ sang `CurrencyDropdownField`; tăng cỡ chữ số dư (`32sp` Tổng tài sản, `24sp` ô nhập, `18sp` từng ví); đồng nhất hệ xanh (`#1F4E3D / #E4F2EB / #F5F8F6 / #FFFFFF`); ẩn/lọc tùy chọn đọc thông báo theo từng loại ví.
   - *Vòng 2 (Codex chấm **9,1/10 — Đủ tiêu chuẩn ship production**):* Cố định Sticky Header & Sticky CTA Footer khi cuộn + Sticky `Bước 2/3` Onboarding; tách công tắc `Switch` Bật/Tắt riêng với lưới pill ngân hàng gọn; thêm nhãn `"Theo tiền tệ:"` và ẩn nhóm tiền `0`; thêm nhãn `"Để trống = 0"` cho ô Số dư ban đầu; đổi Snackbar sang màu xanh Forest thương hiệu và tăng tương phản nút disabled + viền nút trong Onboarding.
-- **Unit Tests & Build:** **22/22 passed**, 0 lỗi, **0 cảnh báo compiler** (đã dọn sạch 3 warning tại `TransactionEditorSheet.kt`).
+- **Unit Tests & Build:** **22/22 passed**, 0 lỗi, **0 cảnh báo compiler** (đã dọn sạch 3 warning tại `TransactionEditorSheet.kt`). Đã commit (`7fa0f0d`) & push lên `origin/feat/android-overall-screen`.
+
+### 2026-12-08 — Milestone 4: Linh vật PocketFrog (Duolingo Style), Animated Splash 60fps, App Icon mới & Vá Parser BNP Paribas (`feat/android-pocketfrog-splash`)
+- **Linh vật `PocketFrogMascot` (`components/PocketFrogMascot.kt`):** Thiết kế & kiểm duyệt 2 vòng cùng Codex Art Director (đạt **8,8/10 → V2 polish**), vẽ thuần Jetpack Compose `Canvas` với 4 biểu cảm (`WELCOME`, `HAPPY`, `DETECTIVE`, `BROKE`) + chiếc túi xanh Forest đựng đồng xu `$`.
+- **Animated Splash Screen (`PocketBuddySplashOverlay.kt`) & Zero-Flash Android 12+ (`values-v31/themes.xml`):** Nền `#1F4E3D` liền mạch ngay từ frame 0 → hoạt cảnh 60fps (~1,35s, chạm bỏ qua ngay): ếch nhún người → bật nhảy tung đồng xu `$` xoay 3D → đáp đất vẫy tay chào.
+- **App Icon Android mới (`ic_launcher_background.xml` + `ic_launcher_foreground.xml`):** Thay icon ví cũ bằng PocketFrog cận mặt nguyên khối trên nền Forest `#1F4E3D`.
+- **Tích hợp 5 điểm chạm gọn nhẹ & Nâng cấp Onboarding MVP 5 bước:**
+  - Nâng cấp `OnboardingScreen.kt` thành **5 bước tinh gọn** (*1. Welcome · 2. Mục tiêu tài chính · 3. Hồ sơ & Tiền tệ + Ngày chu kỳ · 4. Tạo các ví của bạn · 5. Sẵn sàng + công tắc đọc thông báo tùy chọn + CTA `+ Ghi giao dịch đầu tiên`*) với PocketFrog đổi biểu cảm xuyên suốt (`WELCOME → DETECTIVE → WELCOME → WELCOME → HAPPY`).
+  - Lưu thật `userName`, `financialGoals`, `cycleStartDay` vào `UserPreferencesStore` để màn `Hôm nay` chào cá nhân hóa (`"Chào [Tên]!"`) và đổi lời nhắc theo mục tiêu đã chọn.
+  - Gắn PocketFrog vào Empty States (`Hôm nay`, `Ngân sách`, `Hộp thư ngân hàng`) và thẻ tổng quan `Ngân sách` (`HAPPY` <80%, `WELCOME` 80–100%, `BROKE` >100%).
+- **Vá Parser thông báo thật BNP Paribas (`VietnameseBankNotificationParser.kt`):** Hỗ trợ chính xác mẫu thật `Mes Comptes` (`"Vous avez reçu un virement instantané de 2.00 € de la part de M. GIA PHAM..."` → `INCOME`, `€2,00`, `"M. GIA PHAM"`), số tiền Pháp có khoảng trắng ngăn cách (`1 250,50 €`), và chặn cảnh báo bảo mật `Clé Digitale` / `valider votre opération`.
+- **Unit Tests & Build:** **24/24 passed** (`VietnameseBankNotificationParserTest` tăng từ 6 → 8 tests), 0 lỗi, 0 cảnh báo. Đã commit (`94b83be`) & push lên `origin/feat/android-pocketfrog-splash`.
+
+### 2026-12-08 — Milestone 5: Nâng cấp Màn Thêm Giao dịch v2 + Bàn phím Máy tính Tài chính 5×4 + Lịch sử Giao dịch (`feat/android-transaction-editor-v2`)
+- **Động cơ máy tính tài chính (`domain/FinancialCalculatorEvaluator.kt` + 5 unit tests):** Hỗ trợ `+ − × ÷` đúng thứ tự ưu tiên, phím nhanh `000` (VND/JPY) và dấu phẩy `,` (EUR/USD/GBP), xử lý an toàn lỗi chia `0`, làm tròn minor-unit chuẩn xác.
+- **Bộ Component mới (`components/TransactionFormComponents.kt`):**
+  - `FinancialCalculatorKeypad`: Bố cục 5×4 công thái học (tách riêng dải `+10k/+50k/+100k/+500k`, mọi phím số/toán tử cao `48dp`, phím `=`/`Xong` cao 2 hàng góc dưới phải).
+  - `AccountDropdownSelector`: Dropdown chọn ví kèm badge tiền tệ, tự ẩn dòng phụ khi tên ví trùng loại (`Tiền mặt`).
+  - `TransferWalletPairCard`: Nhóm gọn `Từ ví` → nút **`⇅ Đảo chiều`** → `Đến ví`.
+  - `CategoryIconGrid`: Lưới **3 cột** co giãn chiều cao (`heightIn(min = 72.dp)`), hiện đầy đủ 100% tên danh mục tiếng Việt không cắt chữ + dấu tích `CheckCircle`.
+- **Nâng cấp `TransactionEditorSheet.kt`:** Sticky Header gọn (đưa đóng lên góc trên phải, giải phóng ~64dp không gian form), Sticky Footer 1 nút hành động chính, tích hợp **Material 3 `DatePickerDialog`**, và thẻ **Số tiền nhận chéo tiền tệ** tách bạch rõ chế độ **`Ước tính`** (kèm tỷ giá tham khảo `1 EUR ≈ 27.500đ`) vs **`Đã nhập thủ công`**.
+- **Nâng cấp `TransactionsScreen.kt` & `TransactionRow`:** Thanh tìm kiếm nền trắng, bộ lọc pill gọn, thẻ trống **PocketFrog Detective** (ẩn FAB trùng lặp khi trống), tiêu đề ngày ghi rõ nhãn `Chi/Thu` + đơn vị tiền tệ, dòng chuyển ví chéo tiền tệ căn thẳng cột phải (`500.000đ` / `→ €18,18`) không cắt tên ví.
+- **Kiểm duyệt độc lập Codex CLI Judge (3 vòng trên Android 15 Emulator):** **8,4/10 → 8,7/10 → 8,8/10** (riêng màn Trống đạt **9,0/10** và Chuyển ví là màn mạnh nhất bộ).
+- **Unit Tests & Build:** **30/30 passed** (`QuickAdd: 9`, `BankParser: 8`, `Calculator: 5`, `FormatUtils: 4`, `CurrencyConverter: 4`), 0 lỗi, **0 cảnh báo compiler**.
 
 ---
 
@@ -57,9 +80,9 @@
 ---
 
 ## 4. Bước tiếp theo ngay bây giờ (Next Actions)
-1. **Review & Commit/Push nhánh `feat/android-overall-screen`** sau khi người dùng mở máy ảo xem lại màn `Ví & Tài khoản`, `Thêm ví mới`, `Onboarding`, `Hôm nay` & `Tổng quan` (và quyết định có bỏ file Excel `PM - WEBSITE TẠO MỌI TEMPLATE.xlsx` ra khỏi Git / `.gitignore` hay không).
-2. **Sprint tiếp theo (Hoàn thiện phần còn lại của Phase 1 Coding):**
-   - `C-22`: Nâng cấp **Bàn phím máy tính tài chính (`+ - × ÷ 000 =`)** trong `TransactionEditorSheet`.
-   - `C-23`: Thêm tính năng **Đối soát số dư ví (Reconcile)** (`US-18`).
+1. **Commit & Push nhánh `feat/android-transaction-editor-v2`** (sau khi người dùng duyệt).
+2. **Sprint tiếp theo:**
+   - `C-23`: Nâng cấp màn **Ngân sách (`BudgetsScreen`)** (tốc độ chi theo ngày trong tháng + ô nhập `LargeBalanceInputField`) & thêm **Đối soát số dư ví (Reconcile)** (`US-18`).
+   - `C-25`: Kiểm tra toàn diện **Dark Mode + Font scale 150%–200%** & cho phép sửa Tên/Ngày chu kỳ trong `SettingsScreen`.
    - `C-04`: Thêm workflow **GitHub Actions Android CI** tự động build & chạy unit test mỗi lần push PR.
    - `C-31 → C-37`: Chạy trọn bộ **7 cổng Code Review Checklist** & `lintDebug` trước khi chuyển sang **Phase 2: Testing & UAT**.

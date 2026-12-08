@@ -75,6 +75,9 @@
 9. **`WalletTypeGrid2x2` (`components/WalletFormComponents.kt`):** Lưới 2×2 thẻ loại ví (`Tiền mặt`, `Ngân hàng`, `Ví điện tử`, `Thẻ tín dụng`) có icon Vector và dấu tích `CheckCircle` rõ trạng thái chọn.
 10. **`CurrencyDropdownField` (`components/WalletFormComponents.kt`):** Dropdown Material 3 hiển thị badge khu vực (`VN`/`EU`/`US`/`GB`/`JP`) + mã và tên đầy đủ đơn vị tiền tệ.
 11. **`LargeBalanceInputField` (`components/WalletFormComponents.kt`):** Ô nhập số dư chữ lớn `24sp` Bold + pill mã tiền bên phải + helper ngữ cảnh (ví dụ gợi ý dư nợ âm cho `Thẻ tín dụng`).
+12. **`PocketFrogMascot` & `PocketBuddySplashOverlay` (`components/PocketFrogMascot.kt`, `PocketBuddySplashOverlay.kt`):** Linh vật Ếch Xanh Mập Ú (`#45C486` + bụng kem `#EDF8F2` + túi xanh Forest `#1F4E3D` đựng đồng xu `$` vàng `#F7C644`) vẽ thuần Compose Canvas với 4 biểu cảm (`WELCOME`, `HAPPY`, `DETECTIVE`, `BROKE`), Splash Screen hoạt cảnh ếch nhảy tung xu 3D (~1,35s, chạm để bỏ qua, nối mượt không chớp trắng từ `values-v31/themes.xml`) và Android Adaptive App Icon nền `#1F4E3D`.
+13. **`FinancialCalculatorKeypad` (`components/TransactionFormComponents.kt` + `domain/FinancialCalculatorEvaluator.kt`):** Bàn phím máy tính tài chính 5×4 (`+ − × ÷ 000 / , =`, mọi phím cao ≥ `48dp`), tách riêng hàng cộng nhanh theo đơn vị tiền (`+10k/+50k/+100k/+500k` cho VND hoặc `+2/+5/+10/+50` cho EUR/USD), phím `=`/`Xong` cao 2 hàng ở góc dưới phải.
+14. **`AccountDropdownSelector`, `TransferWalletPairCard` & `CategoryIconGrid` (`components/TransactionFormComponents.kt`):** Bộ chọn ví gọn ẩn phụ đề trùng tên; thẻ chuyển ví theo cặp `Từ ví ⇄ Đến ví` có nút `Đảo chiều` và khung quy đổi đa tiền tệ phân biệt rõ `Ước tính` vs `Đã nhập thủ công` kèm tỷ giá tham khảo; lưới danh mục **3 cột** co giãn chiều cao (`heightIn(min = 72.dp)`) chống cắt chữ và gắn dấu tích `CheckCircle` khi chọn.
 
 ---
 

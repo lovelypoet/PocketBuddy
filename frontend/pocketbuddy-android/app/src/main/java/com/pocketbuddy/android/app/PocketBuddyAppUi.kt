@@ -90,6 +90,9 @@ fun PocketBuddyAppUi(
     val currentRoute = backStackEntry?.destination?.route ?: TopTab.HOME.route
 
     val onboardingCompleted by viewModel.onboardingCompleted.collectAsStateWithLifecycle()
+    val userName by viewModel.userName.collectAsStateWithLifecycle()
+    val financialGoals by viewModel.financialGoals.collectAsStateWithLifecycle()
+    val cycleStartDay by viewModel.cycleStartDay.collectAsStateWithLifecycle()
     val baseCurrency by viewModel.baseCurrency.collectAsStateWithLifecycle()
     val exchangeRatesToVnd by viewModel.exchangeRatesToVnd.collectAsStateWithLifecycle()
     val selectedMonth by viewModel.selectedMonth.collectAsStateWithLifecycle()
@@ -121,7 +124,12 @@ fun PocketBuddyAppUi(
         }
     }
 
-    // Show 3-step Onboarding Wizard on first launch (or when re-opened from Settings)
+    var showTransactionSheet by remember { mutableStateOf(false) }
+    var editingTransaction by remember { mutableStateOf<TransactionDetail?>(null) }
+    var prefillQuickAdd by remember { mutableStateOf<QuickAddParseResult?>(null) }
+    var prefillDate by remember { mutableStateOf<LocalDate?>(null) }
+
+    // Show 5-step MVP Onboarding Wizard on first launch (or when re-opened from Settings)
     when (onboardingCompleted) {
         null -> {
             Box(modifier = Modifier.fillMaxSize())
@@ -130,7 +138,25 @@ fun PocketBuddyAppUi(
         false -> {
             OnboardingScreen(
                 initialBaseCurrency = baseCurrency,
-                onFinish = viewModel::completeOnboarding,
+                initialUserName = userName,
+                initialGoals = financialGoals,
+                initialCycleStartDay = cycleStartDay,
+                onFinish = { name, goals, cycleDay, currency, wallets, enableNoti, openFirstTx ->
+                    viewModel.completeOnboarding(
+                        userName = name,
+                        financialGoals = goals,
+                        cycleStartDay = cycleDay,
+                        chosenBaseCurrency = currency,
+                        wallets = wallets,
+                        enableNotificationListener = enableNoti
+                    )
+                    if (openFirstTx) {
+                        editingTransaction = null
+                        prefillQuickAdd = null
+                        prefillDate = null
+                        showTransactionSheet = true
+                    }
+                },
                 onSkip = viewModel::skipOnboarding
             )
             return
@@ -138,19 +164,16 @@ fun PocketBuddyAppUi(
         true -> Unit
     }
 
-    var showTransactionSheet by remember { mutableStateOf(false) }
-    var editingTransaction by remember { mutableStateOf<TransactionDetail?>(null) }
-    var prefillQuickAdd by remember { mutableStateOf<QuickAddParseResult?>(null) }
-    var prefillDate by remember { mutableStateOf<LocalDate?>(null) }
-
     val isSubScreen = currentRoute == ROUTE_SETTINGS || currentRoute == ROUTE_INBOX
     val currentTab = TopTab.entries.firstOrNull { it.route == currentRoute } ?: TopTab.HOME
     val topBarTitle = when (currentRoute) {
         ROUTE_SETTINGS -> "Cài đặt"
         ROUTE_INBOX -> "Thông báo ngân hàng"
+        TopTab.HOME.route -> if (userName.isNotBlank()) "Chào ${userName.trim()}!" else currentTab.title
         else -> currentTab.title
     }
-    val showFab = currentRoute == TopTab.HOME.route || currentRoute == TopTab.TRANSACTIONS.route
+    val showFab = currentRoute == TopTab.HOME.route ||
+        (currentRoute == TopTab.TRANSACTIONS.route && transactions.isNotEmpty())
 
     fun navigateToTab(route: String) {
         navController.navigate(route) {
@@ -261,7 +284,7 @@ fun PocketBuddyAppUi(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     actionColor = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
                 )
             }
         }
@@ -283,6 +306,7 @@ fun PocketBuddyAppUi(
                         accountsWithBalances = accountsWithBalances,
                         todayTransactions = todayTransactions,
                         pendingCount = pendingCount,
+                        financialGoals = financialGoals,
                         onParseQuickAdd = viewModel::parseQuickAdd,
                         onSaveQuickAdd = viewModel::saveQuickAdd,
                         onEditQuickAdd = { parsed ->
@@ -350,6 +374,12 @@ fun PocketBuddyAppUi(
                         onClearCategoryFilter = { viewModel.setTransactionCategoryFilter(null) },
                         onSelectTransaction = { detail ->
                             editingTransaction = detail
+                            prefillQuickAdd = null
+                            prefillDate = null
+                            showTransactionSheet = true
+                        },
+                        onAddTransaction = {
+                            editingTransaction = null
                             prefillQuickAdd = null
                             prefillDate = null
                             showTransactionSheet = true

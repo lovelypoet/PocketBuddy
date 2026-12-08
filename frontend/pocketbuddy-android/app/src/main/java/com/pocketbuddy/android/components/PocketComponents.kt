@@ -309,6 +309,11 @@ fun TransactionRow(
         }
     }
 
+    val isCrossCurrencyTransfer = tx.type == TransactionType.TRANSFER &&
+        detail.toAccount?.currencyCode != null &&
+        !detail.toAccount.currencyCode.equals(tx.currencyCode, ignoreCase = true) &&
+        tx.toAmount != null
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -338,52 +343,92 @@ fun TransactionRow(
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        if (isCrossCurrencyTransfer) {
+            // Consistent financial reading order: title + full route/time on left, stacked amount pair in trailing column!
+            val fromStr = CurrencyConverter.formatMoney(tx.amount, tx.currencyCode)
+            val toStr = CurrencyConverter.formatMoney(tx.toAmount!!, detail.toAccount!!.currencyCode)
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = titleText,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    overflow = TextOverflow.Ellipsis
                 )
-                if (tx.source == TransactionSource.NOTIFICATION) {
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(
-                        imageVector = Icons.Rounded.NotificationsActive,
-                        contentDescription = "Từ thông báo ngân hàng",
-                        tint = financeColors.transfer,
-                        modifier = Modifier.size(14.dp)
-                    )
-                } else if (tx.source == TransactionSource.QUICK_TEXT) {
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = "Nhập nhanh",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "$subtitleAccount · ${FormatUtils.formatTime(tx.transactionTimeMillis)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = fromStr,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = amountColor,
+                    maxLines = 1
+                )
+                Text(
+                    text = "→ $toStr",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = amountColor.copy(alpha = 0.85f),
+                    maxLines = 1
+                )
+            }
+        } else {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = titleText,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (tx.source == TransactionSource.NOTIFICATION) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.NotificationsActive,
+                            contentDescription = "Từ thông báo ngân hàng",
+                            tint = financeColors.transfer,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    } else if (tx.source == TransactionSource.QUICK_TEXT) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = "Nhập nhanh",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "$subtitleAccount · ${FormatUtils.formatTime(tx.transactionTimeMillis)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
             Text(
-                text = "$subtitleAccount · ${FormatUtils.formatTime(tx.transactionTimeMillis)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                text = signedAmount,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = amountColor
             )
         }
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-        Text(
-            text = signedAmount,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = amountColor
-        )
     }
 }
 

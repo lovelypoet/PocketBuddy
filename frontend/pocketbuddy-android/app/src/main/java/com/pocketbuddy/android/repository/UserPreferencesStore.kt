@@ -6,7 +6,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.ThemeMode
@@ -21,6 +23,9 @@ class UserPreferencesStore(private val context: Context) {
         val BANK_LISTENER_ENABLED = booleanPreferencesKey("bank_listener_enabled")
         val DEBUG_LOG_ENABLED = booleanPreferencesKey("debug_log_enabled")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val USER_NAME = stringPreferencesKey("user_name")
+        val FINANCIAL_GOALS = stringSetPreferencesKey("financial_goals")
+        val CYCLE_START_DAY = intPreferencesKey("cycle_start_day")
         val BASE_CURRENCY = stringPreferencesKey("base_currency")
         val RATE_EUR_TO_VND = doublePreferencesKey("rate_eur_to_vnd")
         val RATE_USD_TO_VND = doublePreferencesKey("rate_usd_to_vnd")
@@ -43,6 +48,18 @@ class UserPreferencesStore(private val context: Context) {
 
     val onboardingCompleted: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[Keys.ONBOARDING_COMPLETED] ?: false
+    }
+
+    val userName: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.USER_NAME].orEmpty()
+    }
+
+    val financialGoals: Flow<Set<String>> = context.dataStore.data.map { prefs ->
+        prefs[Keys.FINANCIAL_GOALS] ?: emptySet()
+    }
+
+    val cycleStartDay: Flow<Int> = context.dataStore.data.map { prefs ->
+        (prefs[Keys.CYCLE_START_DAY] ?: 1).coerceIn(1, 28)
     }
 
     val baseCurrency: Flow<String> = context.dataStore.data.map { prefs ->
@@ -73,6 +90,14 @@ class UserPreferencesStore(private val context: Context) {
 
     suspend fun setOnboardingCompleted(completed: Boolean) {
         context.dataStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
+    }
+
+    suspend fun setUserProfile(name: String, goals: Set<String>, cycleStartDay: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.USER_NAME] = name.trim().take(32)
+            prefs[Keys.FINANCIAL_GOALS] = goals
+            prefs[Keys.CYCLE_START_DAY] = cycleStartDay.coerceIn(1, 28)
+        }
     }
 
     suspend fun setBaseCurrency(code: String) {

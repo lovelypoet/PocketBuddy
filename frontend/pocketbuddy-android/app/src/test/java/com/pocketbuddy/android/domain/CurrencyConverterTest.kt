@@ -32,4 +32,12 @@ class CurrencyConverterTest {
         assertEquals("+€12,50", CurrencyConverter.formatMoney(1_250L, "EUR", showSign = true))
         assertEquals("€12.5", CurrencyConverter.formatCalendarMoney(1_250L, "EUR"))
     }
+
+    @Test
+    fun `formats offline exchange rate label in natural direction`() {
+        val rates = mapOf("VND" to 1.0, "EUR" to 27_500.0, "USD" to 25_000.0)
+        assertEquals("1 EUR ≈ 27.500đ", CurrencyConverter.formatExchangeRateLabel("VND", "EUR", rates))
+        assertEquals("1 EUR ≈ 27.500đ", CurrencyConverter.formatExchangeRateLabel("EUR", "VND", rates))
+        assertEquals("1 EUR ≈ $1,10", CurrencyConverter.formatExchangeRateLabel("USD", "EUR", rates))
+    }
 }

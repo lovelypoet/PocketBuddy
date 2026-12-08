@@ -1,5 +1,6 @@
 package com.pocketbuddy.android.domain.parser
 
+import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
 import com.pocketbuddy.android.domain.model.AccountType
 import com.pocketbuddy.android.domain.model.TransactionType
@@ -117,9 +118,9 @@ object SupportedVietnameseBanks {
         SupportedBankInfo(
             id = "bnp",
             displayName = "BNP Paribas (EUR)",
-            packageNames = setOf("net.bnpparibas.mescomptes"),
+            packageNames = setOf("net.bnpparibas.mescomptes", "fr.bnpparibas.mescomptes"),
             sampleTitle = "BNP Paribas",
-            sampleBody = "Paiement carte -12,50 € chez CARREFOUR CITY LILLE",
+            sampleBody = "Vous avez reçu un virement instantané de 2.00 € de la part de M. GIA PHAM. Cette somme est disponible immédiatement.",
             walletCategory = AccountType.BANK,
             supportsCreditCard = true
         ),
@@ -161,7 +162,9 @@ object VietnameseBankNotificationParser {
 
     private val otpKeywords = listOf(
         "ma otp", "smart otp", "otp:", "otp la", "ma xac thuc", "verification code",
-        "dang nhap thanh cong", "ma pin", "mat khau", "khong chia se ma"
+        "dang nhap thanh cong", "ma pin", "mat khau", "khong chia se ma",
+        "cle digitale", "code de securite", "code de validation", "code secret",
+        "valider votre operation", "authentification forte", "confirmer votre paiement"
     )
 
     private val promoKeywords = listOf(
@@ -169,7 +172,7 @@ object VietnameseBankNotificationParser {
         "vay tieu dung", "lai suat", "quay thuong", "san deal", "flash sale",
         "co hoi trung", "qua tang len den", "hoan tien len den", "tich diem",
         "freeship", "tang ngay", "sinh nhat", "nhan ngay qua", "kham pha ngay",
-        "dang ky ngay", "chuong trinh"
+        "dang ky ngay", "chuong trinh", "offre exclusive", "parrainage", "profitez de"
     )
 
     private val strongBankSignals = listOf(
@@ -181,19 +184,22 @@ object VietnameseBankNotificationParser {
         "thanh toan thanh cong", "da thanh toan", "vua thanh toan", "thanh toan the",
         "thanh toan", "chuyen tien thanh cong", "chuyen khoan thanh cong", "da chuyen",
         "rut tien", "ghi no", "tru tien", "bi tru", "giam", "chi tieu",
-        "paiement", "debit", "retrait", "paid", "you spent", "spent"
+        "paiement", "achat", "prelevement", "retrait", "virement effectue", "virement emis",
+        "vous avez effectue", "vous avez envoye", "debite", "debit",
+        "paid", "you spent", "spent"
     )
 
     private val incomeVerbs = listOf(
         "vua nhan duoc", "ban vua nhan", "da nhan duoc", "da nhan", "nhan duoc",
         "nhan tien", "ghi co", "duoc cong", "cong tien", "tang", "hoan tien thanh cong",
         "nap tien thanh cong", "tien ve",
-        "virement recu", "credit", "received", "you received"
+        "vous avez recu", "recu un virement", "virement recu", "remboursement",
+        "credite", "credit", "received", "you received"
     )
 
-    // Foreign EUR/USD amounts: "-12,50 €", "€8.40", "19.90 EUR", "$25.00"
+    // Foreign EUR/USD/GBP amounts: "-12,50 €", "2.00 €", "1 250,00 €", "€8.40", "19.90 EUR", "$25.00"
     private val foreignAmountRegex = Regex(
-        """(?i)([+-]?)\s*(?:(€|\$|£)\s*(\d+(?:[.,]\d{1,2})?)|(\d+(?:[.,]\d{1,2})?)\s*(€|eur|\$|usd|£|gbp))\b?"""
+        """(?i)([+-]?)\s*(?:(€|\$|£)\s*(\d{1,3}(?:[\s\u00A0,.]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)|(\d{1,3}(?:[\s\u00A0,.]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(€|eur|\$|usd|£|gbp))\b?"""
     )
 
     // Removes remaining balance segment on the same line so we NEVER parse balance as transaction amount
@@ -218,9 +224,10 @@ object VietnameseBankNotificationParser {
     )
 
     private val merchantFieldRegexes = listOf(
+        Regex("""(?i)de\s+la\s+part\s+de\s+(.+?)(?:\.\s+(?:Cette|Ce|Votre|Le|La|Solde|Montant)|\.?$|\n)"""),
         Regex("""(?i)(?:noi\s*dung|nội\s*dung|mo\s*ta|mô\s*tả|\bnd\b|\bgd\b|loi\s*nhan|lời\s*nhắn)\s*[:.]\s*([^|\n]+)"""),
         Regex("""(?i)Ref\s+[A-Za-z0-9._-]+\s*[.:,-]?\s*([^|\n]+)"""),
-        Regex("""(?i)(?:tại|tai|cho|đến|den|từ|tu|chez|at)\s+([^.\n|]+)""")
+        Regex("""(?i)(?:tại|tai|cho|đến|den|từ|tu|chez|vers|at)\s+([^.\n|]+)""")
     )
 
     fun parse(
@@ -322,8 +329,8 @@ object VietnameseBankNotificationParser {
             "£", "gbp" -> "GBP"
             else -> return null
         }
-        val major = numStr.replace(',', '.').toDoubleOrNull() ?: return null
-        val minor = kotlin.math.round(major * 100.0).toLong()
+        val cleanedNum = numStr.replace("\u00A0", "").replace(" ", "")
+        val minor = CurrencyConverter.parseMajorInputToMinor(cleanedNum, code) ?: return null
         if (minor <= 0L) return null
 
         val hasIncomeVerb = incomeVerbs.any { normalizedFull.contains(it) }

@@ -48,8 +48,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.pocketbuddy.android.app.theme.LocalFinanceColors
 import com.pocketbuddy.android.components.CategoryBadge
+import com.pocketbuddy.android.components.FrogMood
 import com.pocketbuddy.android.components.MonthSelectorBar
 import com.pocketbuddy.android.components.PocketCard
+import com.pocketbuddy.android.components.PocketFrogEmptyStateCard
+import com.pocketbuddy.android.components.PocketFrogMascot
 import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
 import com.pocketbuddy.android.domain.SupportedCurrencies
@@ -96,25 +99,46 @@ fun BudgetsScreen(
         }
 
         item(key = "budget_overview") {
+            val hasOverBudget = budgets.any { it.isOverBudget } || (totalLimit > 0L && totalSpent > totalLimit)
+            val frogBudgetMood = when {
+                totalLimit <= 0L -> FrogMood.WELCOME
+                hasOverBudget -> FrogMood.BROKE
+                totalSpent < (totalLimit * 0.8f) -> FrogMood.HAPPY
+                else -> FrogMood.WELCOME
+            }
             PocketCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            text = "Tổng ngân sách đã đặt",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = CurrencyConverter.formatMoney(totalLimit, baseCurrency),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (totalLimit > 0L) {
+                            PocketFrogMascot(
+                                mood = frogBudgetMood,
+                                size = 58.dp,
+                                showSparkles = false
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                        }
+                        Column {
+                            Text(
+                                text = "Tổng ngân sách đã đặt",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = CurrencyConverter.formatMoney(totalLimit, baseCurrency),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
+                    Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = {
                             editingCategoryId = expenseCategories.firstOrNull()?.id ?: 0L
@@ -172,13 +196,11 @@ fun BudgetsScreen(
 
         if (budgets.isEmpty()) {
             item(key = "budget_empty") {
-                PocketCard {
-                    Text(
-                        text = "Chưa có ngân sách nào cho ${FormatUtils.formatYearMonth(selectedMonth)}. Đặt hạn mức cho Ăn uống, Cà phê hay Mua sắm để nhận cảnh báo khi sắp vượt chi tiêu.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                PocketFrogEmptyStateCard(
+                    title = "Chưa có ngân sách cho ${FormatUtils.formatYearMonth(selectedMonth)}",
+                    subtitle = "Đặt hạn mức cho Ăn uống, Cà phê hay Mua sắm để PocketBuddy nhắc bạn trước khi cháy ví!",
+                    mood = FrogMood.DETECTIVE
+                )
             }
         } else {
             items(items = budgets, key = { "budget_${it.budget.id}" }) { progress ->

@@ -4,20 +4,89 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Wallet body -->
-    <path
-        android:fillColor="#F7F5EC"
-        android:pathData="M30,36 L72,36 C76.4,36 80,39.6 80,44 L80,68 C80,72.4 76.4,76 72,76 L30,76 C25.6,76 22,72.4 22,68 L22,44 C22,39.6 25.6,36 30,36 Z" />
-    <!-- Top flap -->
-    <path
-        android:fillColor="#A8CDB5"
-        android:pathData="M30,30 L68,30 C71.3,30 74,32.7 74,36 L26,36 C26,32.7 28.7,30 30,30 Z" />
-    <!-- Card pocket / clasp -->
-    <path
-        android:fillColor="#263D35"
-        android:pathData="M60,50 L82,50 C84.2,50 86,51.8 86,54 L86,60 C86,62.2 84.2,64 82,64 L60,64 C56.1,64 53,60.9 53,57 C53,53.1 56.1,50 60,50 Z" />
-    <!-- Clasp dot -->
-    <path
-        android:fillColor="#DCEFE4"
-        android:pathData="M61,54.5 A2.5,2.5 0 1,0 61,59.5 A2.5,2.5 0 1,0 61,54.5 Z" />
+    <!-- PocketFrog V2 Icon centered safely inside the 66x66dp adaptive icon mask (x:21..87, y:21..87) -->
+    <group
+        android:translateX="54"
+        android:translateY="56"
+        android:scaleX="0.245"
+        android:scaleY="0.245">
+        <group
+            android:translateX="-180"
+            android:translateY="-196">
+            <!-- Perched frog eye domes -->
+            <path
+                android:fillColor="#45C486"
+                android:pathData="M120,76 A46,46 0 1,0 120,168 A46,46 0 1,0 120,76 Z" />
+            <path
+                android:fillColor="#45C486"
+                android:pathData="M240,76 A46,46 0 1,0 240,168 A46,46 0 1,0 240,76 Z" />
+            <!-- Full rounded mochi frog body -->
+            <path
+                android:fillColor="#45C486"
+                android:pathData="M68,214 C68,140 116,106 180,106 C244,106 292,140 292,214 C292,276 248,308 180,308 C112,308 68,276 68,214 Z" />
+            <!-- Soft top highlight -->
+            <path
+                android:fillColor="#68DCA1"
+                android:fillAlpha="0.45"
+                android:pathData="M128,132 A52,14 0 1,0 232,132 A52,14 0 1,0 128,132 Z" />
+            <!-- Cozy cream tummy patch -->
+            <path
+                android:fillColor="#EDF8F2"
+                android:pathData="M110,248 A70,48 0 1,0 250,248 A70,48 0 1,0 110,248 Z" />
+            <!-- Gold coin peeking cleanly out of Forest pocket -->
+            <path
+                android:fillColor="#F7C644"
+                android:pathData="M180,214 A24,24 0 1,0 180,262 A24,24 0 1,0 180,214 Z" />
+            <path
+                android:strokeColor="#9A6608"
+                android:strokeWidth="4.2"
+                android:strokeLineCap="round"
+                android:pathData="M180,224 L180,250" />
+            <path
+                android:strokeColor="#9A6608"
+                android:strokeWidth="4.2"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M186,230 C185,225 174,225 174,232 C174,238 187,236 187,242 C187,248 175,248 173,243" />
+            <!-- Forest Green PocketBuddy pouch -->
+            <path
+                android:fillColor="#1F4E3D"
+                android:pathData="M140,248 Q180,255 220,248 L220,254 C220,278 205,292 180,292 C155,292 140,278 140,254 Z" />
+            <!-- Big glossy frog eyes -->
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M120,93 A31,31 0 1,0 120,155 A31,31 0 1,0 120,93 Z" />
+            <path
+                android:fillColor="#152E24"
+                android:pathData="M125,108 A18,18 0 1,0 125,144 A18,18 0 1,0 125,108 Z" />
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M132,111 A7,7 0 1,0 132,125 A7,7 0 1,0 132,111 Z" />
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M240,93 A31,31 0 1,0 240,155 A31,31 0 1,0 240,93 Z" />
+            <path
+                android:fillColor="#152E24"
+                android:pathData="M235,108 A18,18 0 1,0 235,144 A18,18 0 1,0 235,108 Z" />
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M242,111 A7,7 0 1,0 242,125 A7,7 0 1,0 242,111 Z" />
+            <!-- Rosy cheeks -->
+            <path
+                android:fillColor="#FCA997"
+                android:fillAlpha="0.75"
+                android:pathData="M88,180 A16,10 0 1,0 120,180 A16,10 0 1,0 88,180 Z" />
+            <path
+                android:fillColor="#FCA997"
+                android:fillAlpha="0.75"
+                android:pathData="M240,180 A16,10 0 1,0 272,180 A16,10 0 1,0 240,180 Z" />
+            <!-- Happy smile & coral tongue -->
+            <path
+                android:fillColor="#194333"
+                android:pathData="M146,180 Q180,194 214,180 C211,208 149,208 146,180 Z" />
+            <path
+                android:fillColor="#F27B6D"
+                android:pathData="M161,198 Q180,189 199,198 Q180,208 161,198 Z" />
+        </group>
+    </group>
 </vector>

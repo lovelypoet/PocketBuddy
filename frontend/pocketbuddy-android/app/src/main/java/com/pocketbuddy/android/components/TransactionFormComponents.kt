@@ -1,0 +1,607 @@
+package com.pocketbuddy.android.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.pocketbuddy.android.domain.CalcKey
+import com.pocketbuddy.android.domain.SupportedCurrencies
+import com.pocketbuddy.android.domain.model.AccountEntity
+import com.pocketbuddy.android.domain.model.CategoryEntity
+
+/**
+ * Built-in Financial Calculator Keypad (+ − × ÷ 000 / , =) tailored for VND & multi-currency entry.
+ * Layout:
+ * - Dedicated top quick-add shortcut strip (+10k, +50k, +100k, +500k) separated from editing controls
+ * - 5-column × 4-row tactile grid (all keys >= 48dp height) with fixed bottom-right '=' / 'Xong' button
+ */
+@Composable
+fun FinancialCalculatorKeypad(
+    currencyCode: String,
+    hasOperator: Boolean,
+    onKey: (CalcKey) -> Unit,
+    onQuickAddMinor: (Long) -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currInfo = SupportedCurrencies.of(currencyCode)
+    val allowDecimals = currInfo.decimalDigits > 0
+
+    val quickIncrements = remember(currencyCode) {
+        when (currencyCode.uppercase()) {
+            "VND" -> listOf(10_000L to "+10k", 50_000L to "+50k", 100_000L to "+100k", 500_000L to "+500k")
+            "JPY" -> listOf(500L to "+¥500", 1_000L to "+¥1k", 5_000L to "+¥5k", 10_000L to "+¥10k")
+            else -> listOf(
+                200L to "+2${currInfo.symbol}",
+                500L to "+5${currInfo.symbol}",
+                1_000L to "+10${currInfo.symbol}",
+                5_000L to "+50${currInfo.symbol}"
+            )
+        }
+    }
+
+    val keyHeight = 48.dp
+    val gridGap = 6.dp
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(gridGap)
+        ) {
+            // Dedicated Quick-Increment Strip (lighter borderless pills so digits stay visually primary)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(gridGap)
+            ) {
+                quickIncrements.forEach { (deltaMinor, label) ->
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onQuickAddMinor(deltaMinor) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Rows 1 & 2: [7 8 9 ÷ C] and [4 5 6 × ⌫]
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(gridGap)
+            ) {
+                CalcKeyButton(label = "7", onClick = { onKey(CalcKey.D7) }, modifier = Modifier.weight(1f).height(keyHeight))
+                CalcKeyButton(label = "8", onClick = { onKey(CalcKey.D8) }, modifier = Modifier.weight(1f).height(keyHeight))
+                CalcKeyButton(label = "9", onClick = { onKey(CalcKey.D9) }, modifier = Modifier.weight(1f).height(keyHeight))
+                CalcKeyButton(label = "÷", isOperator = true, onClick = { onKey(CalcKey.DIV) }, modifier = Modifier.weight(1f).height(keyHeight))
+                CalcKeyButton(label = "C", isDanger = true, onClick = { onKey(CalcKey.CLEAR) }, modifier = Modifier.weight(1f).height(keyHeight))
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(gridGap)
+            ) {
+                CalcKeyButton(label = "4", onClick = { onKey(CalcKey.D4) }, modifier = Modifier.weight(1f).height(keyHeight))
+                CalcKeyButton(label = "5", onClick = { onKey(CalcKey.D5) }, modifier = Modifier.weight(1f).height(keyHeight))
+                CalcKeyButton(label = "6", onClick = { onKey(CalcKey.D6) }, modifier = Modifier.weight(1f).height(keyHeight))
+                CalcKeyButton(label = "×", isOperator = true, onClick = { onKey(CalcKey.MUL) }, modifier = Modifier.weight(1f).height(keyHeight))
+                CalcBackspaceButton(onClick = { onKey(CalcKey.BACKSPACE) }, modifier = Modifier.weight(1f).height(keyHeight))
+            }
+
+            // Rows 3 & 4 paired with tall bottom-right '=' / 'Xong' button (102dp tall!)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(gridGap)
+            ) {
+                Column(
+                    modifier = Modifier.weight(4f),
+                    verticalArrangement = Arrangement.spacedBy(gridGap)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(gridGap)
+                    ) {
+                        CalcKeyButton(label = "1", onClick = { onKey(CalcKey.D1) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        CalcKeyButton(label = "2", onClick = { onKey(CalcKey.D2) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        CalcKeyButton(label = "3", onClick = { onKey(CalcKey.D3) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        CalcKeyButton(label = "−", isOperator = true, onClick = { onKey(CalcKey.SUB) }, modifier = Modifier.weight(1f).height(keyHeight))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(gridGap)
+                    ) {
+                        if (allowDecimals) {
+                            CalcKeyButton(label = "0", onClick = { onKey(CalcKey.D0) }, modifier = Modifier.weight(2f).height(keyHeight))
+                            CalcKeyButton(label = ",", onClick = { onKey(CalcKey.DECIMAL) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        } else {
+                            CalcKeyButton(label = "000", onClick = { onKey(CalcKey.TRIPLE_ZERO) }, modifier = Modifier.weight(1f).height(keyHeight))
+                            CalcKeyButton(label = "0", onClick = { onKey(CalcKey.D0) }, modifier = Modifier.weight(2f).height(keyHeight))
+                        }
+                        CalcKeyButton(label = "+", isOperator = true, onClick = { onKey(CalcKey.ADD) }, modifier = Modifier.weight(1f).height(keyHeight))
+                    }
+                }
+
+                // Fixed bottom-right Forest Primary Equals / Done button
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            if (hasOperator) onKey(CalcKey.EQUALS) else onDone()
+                        },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primary
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = if (hasOperator) "=" else "Xong",
+                            fontSize = if (hasOperator) 24.sp else 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalcKeyButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isOperator: Boolean = false,
+    isDanger: Boolean = false
+) {
+    val bgColor = when {
+        isOperator -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val borderColor = if (isOperator) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
+    val textColor = when {
+        isDanger -> MaterialTheme.colorScheme.error
+        isOperator -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                fontSize = if (isOperator) 21.sp else 17.sp,
+                fontWeight = if (isOperator || isDanger) FontWeight.Bold else FontWeight.SemiBold,
+                color = textColor,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun CalcBackspaceButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.Backspace,
+                contentDescription = "Xóa lùi",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Compact Material 3 Wallet Dropdown selector with CategoryBadge + currency pill.
+ * Automatically suppresses redundant secondary type label when wallet name matches its type (e.g. "Tiền mặt").
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AccountDropdownSelector(
+    accounts: List<AccountEntity>,
+    selectedAccountId: Long,
+    onSelectAccount: (Long) -> Unit,
+    placeholder: String = "Chọn ví",
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selected = accounts.firstOrNull { it.id == selectedAccountId }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { if (accounts.isNotEmpty()) expanded = !expanded },
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Surface(
+            modifier = Modifier
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(enabled = accounts.isNotEmpty()) { expanded = !expanded },
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(
+                width = if (expanded) 1.5.dp else 1.dp,
+                color = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (selected != null) {
+                    val showTypeSubtitle = !selected.name.trim().equals(selected.type.displayNameVi.trim(), ignoreCase = true)
+                    CategoryBadge(iconKey = selected.iconKey, colorHex = selected.colorHex, size = 32.dp)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = selected.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (showTypeSubtitle) {
+                            Text(
+                                text = selected.type.displayNameVi,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = selected.currencyCode,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                } else {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.background(MaterialTheme.colorScheme.surface)
+        ) {
+            accounts.forEach { acc ->
+                val isSelected = acc.id == selectedAccountId
+                val showTypeSubtitle = !acc.name.trim().equals(acc.type.displayNameVi.trim(), ignoreCase = true)
+                DropdownMenuItem(
+                    text = {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CategoryBadge(iconKey = acc.iconKey, colorHex = acc.colorHex, size = 30.dp)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = acc.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                )
+                                if (showTypeSubtitle) {
+                                    Text(
+                                        text = acc.type.displayNameVi,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Text(
+                                text = acc.currencyCode,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    },
+                    onClick = {
+                        onSelectAccount(acc.id)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Paired From -> To wallet transfer card with a clear labeled Swap button & lighter visual framing.
+ */
+@Composable
+fun TransferWalletPairCard(
+    accounts: List<AccountEntity>,
+    fromAccountId: Long,
+    toAccountId: Long,
+    onSelectFrom: (Long) -> Unit,
+    onSelectTo: (Long) -> Unit,
+    onSwap: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = "Từ ví",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            AccountDropdownSelector(
+                accounts = accounts,
+                selectedAccountId = fromAccountId,
+                onSelectAccount = onSelectFrom,
+                placeholder = "Chọn ví nguồn"
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Đến ví",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (accounts.size >= 2) {
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onSwap)
+                            .semantics { contentDescription = "Đổi ví nguồn và ví nhận" },
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SwapVert,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Đảo chiều",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+            if (accounts.size < 2) {
+                Text(
+                    text = "Bạn cần tạo ít nhất 2 ví trong mục Ví để thực hiện chuyển ví.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            } else {
+                AccountDropdownSelector(
+                    accounts = accounts.filter { it.id != fromAccountId },
+                    selectedAccountId = toAccountId,
+                    onSelectAccount = onSelectTo,
+                    placeholder = "Chọn ví đích"
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Visual Icon Grid for quick category selection:
+ * - Zero ellipsis truncation (2-line wrapped labels with uniform card heights)
+ * - Explicit Forest checkmark indicator on selected category
+ */
+@Composable
+fun CategoryIconGrid(
+    categories: List<CategoryEntity>,
+    selectedCategoryId: Long,
+    onSelectCategory: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val columns = 3
+    val rows = remember(categories) { categories.chunked(columns) }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        rows.forEach { rowCats ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                rowCats.forEach { cat ->
+                    val selected = cat.id == selectedCategoryId
+                    val shape = RoundedCornerShape(14.dp)
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 72.dp)
+                            .clip(shape)
+                            .clickable { onSelectCategory(cat.id) },
+                        shape = shape,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                        },
+                        border = BorderStroke(
+                            width = if (selected) 1.5.dp else 1.dp,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                            }
+                        )
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = "Đã chọn",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 5.dp, end = 5.dp)
+                                        .size(14.dp)
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .align(Alignment.Center)
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                CategoryBadge(
+                                    iconKey = cat.iconKey,
+                                    colorHex = cat.colorHex,
+                                    size = 28.dp
+                                )
+                                Text(
+                                    text = cat.name,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+                repeat(columns - rowCats.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}

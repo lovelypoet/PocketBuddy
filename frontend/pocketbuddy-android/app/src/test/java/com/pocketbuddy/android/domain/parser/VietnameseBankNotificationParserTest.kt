@@ -21,7 +21,7 @@ class VietnameseBankNotificationParserTest {
             "momo" to Triple(TransactionType.EXPENSE, 49_000L, "VND"),
             "zalopay" to Triple(TransactionType.INCOME, 250_000L, "VND"),
             "shb" to Triple(TransactionType.EXPENSE, 75_000L, "VND"),
-            "bnp" to Triple(TransactionType.EXPENSE, 1_250L, "EUR"),
+            "bnp" to Triple(TransactionType.INCOME, 200L, "EUR"),
             "revolut" to Triple(TransactionType.EXPENSE, 840L, "EUR"),
             "wise" to Triple(TransactionType.EXPENSE, 1_990L, "EUR")
         )
@@ -102,5 +102,40 @@ class VietnameseBankNotificationParserTest {
         ) as BankParseResult.Parsed
 
         assertEquals(first.dedupHash, second.dedupHash)
+    }
+
+    @Test
+    fun `parses real BNP Paribas Mes Comptes instant transfer income and sender name`() {
+        val result = VietnameseBankNotificationParser.parse(
+            packageName = "net.bnpparibas.mescomptes",
+            title = "BNP Paribas",
+            body = "Vous avez reçu un virement instantané de 2.00 € de la part de M. GIA PHAM. Cette somme est disponible immédiatement."
+        ) as BankParseResult.Parsed
+
+        assertEquals(TransactionType.INCOME, result.type)
+        assertEquals(200L, result.amount)
+        assertEquals("EUR", result.currencyCode)
+        assertEquals("M. GIA PHAM", result.merchantOrNote)
+    }
+
+    @Test
+    fun `parses BNP Paribas French thousand-spaced card payment and blocks Cle Digitale security prompt`() {
+        val payment = VietnameseBankNotificationParser.parse(
+            packageName = "net.bnpparibas.mescomptes",
+            title = "BNP Paribas",
+            body = "Paiement par carte de 1 250,50 € chez CARREFOUR CITY LILLE"
+        ) as BankParseResult.Parsed
+
+        assertEquals(TransactionType.EXPENSE, payment.type)
+        assertEquals(125_050L, payment.amount)
+        assertEquals("EUR", payment.currencyCode)
+        assertEquals("CARREFOUR CITY LILLE", payment.merchantOrNote)
+
+        val security = VietnameseBankNotificationParser.parse(
+            packageName = "net.bnpparibas.mescomptes",
+            title = "Clé Digitale",
+            body = "Utilisez votre Clé Digitale pour valider votre opération de 49,90 € chez AMAZON."
+        )
+        assertTrue("Expected Clé Digitale prompt to be ignored, got $security", security is BankParseResult.Ignored)
     }
 }
