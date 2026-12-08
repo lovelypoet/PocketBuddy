@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PocketBuddy.Services.Auth;
+using PocketBuddy.Services.Finance;
+using PocketBuddy.Services.Sync;
 
 namespace PocketBuddy.Services;
 
@@ -20,6 +22,14 @@ public static class DependencyInjection
         services.AddScoped<IExternalAuthVerifier, GoogleAuthVerifier>();
         services.AddScoped<IExternalAuthVerifier, FacebookAuthVerifier>();
         services.AddScoped<IAuthService, AuthService>();
+
+        services.AddScoped<IAccountService, AccountService>();
+        services.AddScoped<ICategoryService, CategoryService>();
+        services.AddScoped<ITransactionService, TransactionService>();
+        services.AddScoped<IBudgetService, BudgetService>();
+        services.AddScoped<IKeywordRuleService, KeywordRuleService>();
+        services.AddScoped<IProfileService, ProfileService>();
+        services.AddScoped<ISyncService, SyncService>();
 
         return services;
     }
