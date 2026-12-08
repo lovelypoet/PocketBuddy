@@ -1,0 +1,13 @@
+.git
+.github
+.idea
+.vs
+.vscode
+.env
+frontend/
+docs/
+**/bin/
+**/obj/
+**/node_modules/
+*.user
+*.suo

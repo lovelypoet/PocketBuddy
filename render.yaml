@@ -1,0 +1,43 @@
+databases:
+  - name: pocketbuddy-db
+    databaseName: pocketbuddy
+    user: pocketbuddy
+    plan: free
+
+services:
+  - type: web
+    name: pocketbuddy-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./docker/backend.Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pocketbuddy-db
+          property: connectionString
+      - key: Database__AutoMigrate
+        value: "true"
+      - key: Swagger__Enabled
+        value: "true"
+      - key: Jwt__Issuer
+        value: PocketBuddy.Api
+      - key: Jwt__Audience
+        value: PocketBuddy.Clients
+      - key: Jwt__SigningKey
+        generateValue: true
+      - key: Jwt__AccessTokenMinutes
+        value: "30"
+      - key: Jwt__RefreshTokenDays
+        value: "14"
+      - key: Cors__AllowedOrigins__0
+        sync: false
+      - key: ExternalAuth__Google__ClientIds__0
+        sync: false
+      - key: ExternalAuth__Facebook__AppId
+        sync: false
+      - key: ExternalAuth__Facebook__AppSecret
+        sync: false
