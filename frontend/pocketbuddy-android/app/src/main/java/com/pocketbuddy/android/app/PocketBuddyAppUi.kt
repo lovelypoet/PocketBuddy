@@ -237,6 +237,14 @@ fun PocketBuddyAppUi(
             return
         }
         false -> {
+            val hasRealExistingWallets = transactions.isNotEmpty() ||
+                accountsWithBalances.size > 1 ||
+                accountsWithBalances.any { it.account.initialBalance != 0L }
+            val onboardingExistingAccounts = if (hasRealExistingWallets) {
+                accountsWithBalances.map { it.account.copy(initialBalance = it.currentBalance) }
+            } else {
+                emptyList()
+            }
             OnboardingScreen(
                 appLanguage = appLanguage,
                 onLanguageChange = viewModel::setAppLanguage,
@@ -244,7 +252,7 @@ fun PocketBuddyAppUi(
                 initialUserName = userName,
                 initialGoals = financialGoals,
                 initialCycleStartDay = cycleStartDay,
-                existingAccounts = accountsWithBalances.map { it.account },
+                existingAccounts = onboardingExistingAccounts,
                 onOpenAuth = { mode -> authOverlayMode = mode },
                 onFinish = { name, goals, cycleDay, currency, wallets, enableNoti, openFirstTx ->
                     viewModel.completeOnboarding(

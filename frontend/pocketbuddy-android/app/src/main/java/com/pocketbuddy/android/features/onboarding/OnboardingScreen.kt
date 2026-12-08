@@ -199,30 +199,18 @@ fun OnboardingScreen(
     var selectedBaseCurrency by remember { mutableStateOf(initialBaseCurrency) }
     var cycleStartDay by remember { mutableIntStateOf(initialCycleStartDay.coerceIn(1, 28)) }
 
-    // Preload user's existing wallets when reopening Onboarding, or start with 1 clean Cash wallet on fresh install
+    // Preload real existing wallets when reopening Onboarding; start clean (empty) on fresh install so no unwanted 0đ Cash wallet is forced
     val draftWallets = remember {
         mutableStateListOf<DraftOnboardingWallet>().apply {
-            if (existingAccounts.isNotEmpty()) {
-                existingAccounts.forEach { acc ->
-                    add(
-                        DraftOnboardingWallet(
-                            existingId = acc.id,
-                            name = acc.name,
-                            type = acc.type,
-                            currencyCode = acc.currencyCode,
-                            initialBalanceMinor = acc.initialBalance,
-                            colorHex = acc.colorHex
-                        )
-                    )
-                }
-            } else {
+            existingAccounts.forEach { acc ->
                 add(
                     DraftOnboardingWallet(
-                        name = "Tiền mặt",
-                        type = AccountType.CASH,
-                        currencyCode = initialBaseCurrency,
-                        initialBalanceMinor = 0L,
-                        colorHex = 0xFF2E7D32
+                        existingId = acc.id,
+                        name = acc.name,
+                        type = acc.type,
+                        currencyCode = acc.currencyCode,
+                        initialBalanceMinor = acc.initialBalance,
+                        colorHex = acc.colorHex
                     )
                 )
             }
@@ -236,8 +224,7 @@ fun OnboardingScreen(
 
     // Sync real existing wallets if Room emits right after Onboarding opens
     LaunchedEffect(existingAccounts) {
-        if (step == 0 && existingAccounts.isNotEmpty() && draftWallets.all { it.existingId == 0L }) {
-            draftWallets.clear()
+        if (step == 0 && existingAccounts.isNotEmpty() && draftWallets.isEmpty()) {
             existingAccounts.forEach { acc ->
                 draftWallets.add(
                     DraftOnboardingWallet(
@@ -295,7 +282,21 @@ fun OnboardingScreen(
 
     fun finishOnboarding(openFirstTx: Boolean) {
         commitDraftWalletIfFilled()
-        val accounts = draftWallets.map { w ->
+        val effectiveWallets = if (draftWallets.isNotEmpty()) {
+            draftWallets.toList()
+        } else {
+            // Only create default Cash (0) if the user left Step 4 completely blank
+            listOf(
+                DraftOnboardingWallet(
+                    name = appLanguage.tr("Tiền mặt", "Cash"),
+                    type = AccountType.CASH,
+                    currencyCode = selectedBaseCurrency,
+                    initialBalanceMinor = 0L,
+                    colorHex = 0xFF2E7D32
+                )
+            )
+        }
+        val accounts = effectiveWallets.map { w ->
             AccountEntity(
                 id = w.existingId,
                 name = if (w.existingId > 0L) w.name else LocalizedNames.walletName(w.name, appLanguage),
@@ -602,9 +603,6 @@ fun OnboardingScreen(
                                     onSelectCode = { code ->
                                         selectedBaseCurrency = code
                                         newWalletCurrency = code
-                                        if (draftWallets.size == 1 && (draftWallets[0].name == "Tiền mặt" || draftWallets[0].name == "Cash")) {
-                                            draftWallets[0] = draftWallets[0].copy(currencyCode = code)
-                                        }
                                     }
                                 )
                             }
@@ -661,54 +659,56 @@ fun OnboardingScreen(
                                 )
                             )
 
-                            PocketCard {
-                                Text(
-                                    text = tr(
-                                        "Danh sách ví sẽ khởi tạo (${draftWallets.size})",
-                                        "Wallets to create (${draftWallets.size})"
-                                    ),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                draftWallets.forEachIndexed { idx, w ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        CategoryBadge(
-                                            iconKey = when (w.type) {
-                                                AccountType.CASH -> "payments"
-                                                AccountType.BANK -> "account_balance"
-                                                AccountType.E_WALLET -> "account_balance_wallet"
-                                                AccountType.CREDIT_CARD -> "credit_card"
-                                            },
-                                            colorHex = w.colorHex,
-                                            size = 36.dp
-                                        )
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = localizedWalletName(w.name),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold
+                            if (draftWallets.isNotEmpty()) {
+                                PocketCard {
+                                    Text(
+                                        text = tr(
+                                            "Danh sách ví (${draftWallets.size})",
+                                            "Your wallets (${draftWallets.size})"
+                                        ),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    draftWallets.forEachIndexed { idx, w ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            CategoryBadge(
+                                                iconKey = when (w.type) {
+                                                    AccountType.CASH -> "payments"
+                                                    AccountType.BANK -> "account_balance"
+                                                    AccountType.E_WALLET -> "account_balance_wallet"
+                                                    AccountType.CREDIT_CARD -> "credit_card"
+                                                },
+                                                colorHex = w.colorHex,
+                                                size = 36.dp
                                             )
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = localizedWalletName(w.name),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                Text(
+                                                    "${w.type.localizedLabel()} · ${w.currencyCode}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                             Text(
-                                                "${w.type.localizedLabel()} · ${w.currencyCode}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                CurrencyConverter.formatMoney(w.initialBalanceMinor, w.currencyCode),
+                                                fontSize = 16.sp,
+                                                fontWeight = FontWeight.Bold
                                             )
-                                        }
-                                        Text(
-                                            CurrencyConverter.formatMoney(w.initialBalanceMinor, w.currencyCode),
-                                            fontSize = 16.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        if (draftWallets.size > 1 && w.existingId == 0L) {
-                                            IconButton(onClick = { draftWallets.removeAt(idx) }) {
-                                                Icon(Icons.Rounded.Close, contentDescription = tr("Xóa ví", "Remove wallet"))
+                                            if (w.existingId == 0L) {
+                                                IconButton(onClick = { draftWallets.removeAt(idx) }) {
+                                                    Icon(Icons.Rounded.Close, contentDescription = tr("Xóa ví", "Remove wallet"))
+                                                }
                                             }
                                         }
                                     }
@@ -717,9 +717,29 @@ fun OnboardingScreen(
 
                             PocketCard {
                                 Text(
-                                    text = tr("Thêm ví của bạn", "Add a wallet"),
+                                    text = if (draftWallets.isEmpty()) {
+                                        tr("Tạo ví đầu tiên", "Create your first wallet")
+                                    } else {
+                                        tr("Thêm ví khác", "Add another wallet")
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(text = tr("Loại ví", "Wallet type"), style = MaterialTheme.typography.labelLarge)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                WalletTypeGrid2x2(
+                                    selectedType = newWalletType,
+                                    onSelectType = { pickedType ->
+                                        val isDefaultCashName = newWalletName.trim().equals("Tiền mặt", ignoreCase = true) ||
+                                            newWalletName.trim().equals("Cash", ignoreCase = true)
+                                        if (pickedType == AccountType.CASH && newWalletName.isBlank()) {
+                                            newWalletName = appLanguage.tr("Tiền mặt", "Cash")
+                                        } else if (pickedType != AccountType.CASH && isDefaultCashName) {
+                                            newWalletName = ""
+                                        }
+                                        newWalletType = pickedType
+                                    }
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(text = tr("Tên ví", "Wallet name"), style = MaterialTheme.typography.labelLarge)
@@ -745,13 +765,6 @@ fun OnboardingScreen(
                                         unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                                     ),
                                     modifier = Modifier.fillMaxWidth()
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Text(text = tr("Loại ví", "Wallet type"), style = MaterialTheme.typography.labelLarge)
-                                Spacer(modifier = Modifier.height(8.dp))
-                                WalletTypeGrid2x2(
-                                    selectedType = newWalletType,
-                                    onSelectType = { newWalletType = it }
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(text = tr("Đơn vị tiền tệ", "Currency"), style = MaterialTheme.typography.labelLarge)
@@ -871,10 +884,11 @@ fun OnboardingScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
+                                        val summaryCount = draftWallets.size.coerceAtLeast(1)
                                         SummaryHeroPill(
                                             tr(
-                                                "${draftWallets.size} ví",
-                                                if (draftWallets.size == 1) "1 wallet" else "${draftWallets.size} wallets"
+                                                "$summaryCount ví",
+                                                if (summaryCount == 1) "1 wallet" else "$summaryCount wallets"
                                             )
                                         )
                                         SummaryHeroPill(selectedBaseCurrency)
@@ -990,10 +1004,11 @@ fun OnboardingScreen(
                                     "Lưu ví & Tiếp tục ($pendingWalletCount ví)",
                                     "Save & Continue ($pendingWalletCount)"
                                 )
-                                step == 3 -> tr(
+                                step == 3 && draftWallets.isNotEmpty() -> tr(
                                     "Tiếp tục (${draftWallets.size} ví)",
                                     "Continue (${draftWallets.size})"
                                 )
+                                step == 3 -> tr("Dùng ví Tiền mặt (0đ)", "Use default Cash (0)")
                                 else -> tr("Tiếp tục", "Continue")
                             },
                             style = MaterialTheme.typography.titleSmall,
