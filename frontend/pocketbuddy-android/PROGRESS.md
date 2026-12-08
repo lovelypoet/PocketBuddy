@@ -101,7 +101,16 @@
 - **Kiểm thử & Kiểm duyệt độc lập:**
   - **42/42 JVM unit tests passed** (thêm `AppLanguageTest` 5 tests + English Quick-Add test), **0 lỗi, 0 cảnh báo compiler**.
   - **Full Bilingual E2E (`scratch/e2e_bilingual_en.py` trên Android 15 Emulator): 9/9 PASS · 0 crash · 0 fatal logcat errors** (chọn `English` ngay Bước 1 Onboarding → xuyên suốt 5 bước + đa ví VND/EUR → Quick-Add `"coffee 4.5 eur"` → Máy tính 5×4 → Overview → Budgets → Reconcile → đổi trực tiếp `EN → VI` trong Settings kiểm tra 0ms switch).
-  - **Codex CLI UI/UX Judge (2 vòng trên 7 ảnh màn hình tiếng Anh): 8,6/10 → 9,0/10** (`Onboarding: 9,3`, `Overview: 9,2`, `Budgets: 9,2`, `Editor: 9,1`, `Reconcile: 9,0`, `Settings: 9,0`, 0% lọt chữ tiếng Việt) + xử lý nốt hậu tố `4.0M` thay `4.0tr` cho bản cuối!
+  - **Codex CLI UI/UX Judge (2 vòng trên 7 ảnh màn hình tiếng Anh): 8,6/10 → 9,0/10** (`Onboarding: 9,3`, `Overview: 9,2`, `Budgets: 9,2`, `Editor: 9,1`, `Reconcile: 9,0`, `Settings: 9,0`, 0% lọt chữ tiếng Việt) + xử lý nốt hậu tố `4.0M` thay `4.0tr` cho bản cuối! Đã commit (`c8d05f4`) & push lên `origin/feat/android-bilingual-en-vi`.
+
+### 2026-12-08 — Milestone 9: Thiết kế màn Đăng nhập & Đăng ký (`feat/android-auth-screens` — UI-Only / Sẵn sàng nối Backend)
+- **Màn hình `AuthScreen.kt` (`features/auth/AuthScreen.kt`):**
+  - Giao diện trọn gói **Đăng nhập (`Login`) & Đăng ký (`Sign Up`)** song ngữ `VI`/`EN` tức thì (gắn chip `VI | EN` ngay thanh trên), dùng linh vật `PocketFrogMascot` (`WELCOME` / `HAPPY`) hòa hợp hệ màu Forest–Sage–Cream của PocketBuddy.
+  - **Đăng nhập bằng SĐT & Email:** Bộ chọn mã vùng quốc gia (`VN +84`, `FR +33`, `US +1`, `GB +44`, `JP +81`), chuyển đổi 2 chiều rõ ràng giữa **Mật khẩu** và **Mã OTP SMS** (mở `PhoneOtpVerificationSheet` 6 ô nhập số chuẩn quốc tế `+84 912 ••• 678`), kèm `ForgotPasswordSheet`.
+  - **Đăng ký (`Sign Up`):** Họ và tên, Số điện thoại, Email (tùy chọn), Mật khẩu có **thanh đo độ mạnh 3 mức**, Xác nhận mật khẩu kiểm tra khớp trực tiếp và hộp kiểm Điều khoản.
+  - **Nút mạng xã hội màu thương hiệu chuẩn:** **Facebook xanh dương (`#166FE5`)** với biểu tượng `f` vector tự vẽ và **Gmail đỏ (`#D93025`)** với biểu tượng `M` vector tự vẽ — đặt gọn dưới vạch ngăn cách `hoặc tiếp tục với`.
+  - **Hợp đồng Callback sạch cho đội Backend:** `PhoneLoginPayload`, `EmailLoginPayload`, `SignUpPayload`, `SocialAuthProvider`, `onVerifyOtp`, `onRequestPasswordReset` sẵn sàng nối thẳng vào `PocketBuddy.Api` (.NET 10) mà không cần sửa lại UI.
+- **Lối vào tự nhiên & Kiểm thử:** Gắn nút mở trực tiếp từ **Onboarding Bước 1** (`Đã có tài khoản? Đăng nhập / Đăng ký`) và thẻ **`Tài khoản & Đồng bộ đám mây`** ngay đầu **Cài đặt**; xác nhận **8/8 kịch bản UI Auth PASS**, **42/42 unit tests PASS**, **0 cảnh báo compiler** và qua kiểm duyệt **Codex CLI UI/UX Judge (2 vòng: 8,9/10 → 9,2/10 — Login VI 9,3 · OTP 9,3 · Sign Up 9,2–9,3 · Settings Entry 9,2)**!
 
 ---
 
@@ -119,5 +128,5 @@
 ---
 
 ## 4. Bước tiếp theo ngay bây giờ (Next Actions)
-1. **Commit & Push nhánh `feat/android-bilingual-en-vi`** (chốt hoàn thiện Song ngữ Việt–Anh 9,0/10 & 9/9 Bilingual E2E).
+1. **Commit & Push nhánh `feat/android-auth-screens`** để bạn của bạn (Backend) có sẵn màn Đăng nhập / Đăng ký + hợp đồng payload để nối API.
 2. **Final Quality Gate (`C-25`, `C-04`, `C-31 → C-37`):** Kiểm tra Dark Mode + Font scale 150% trên cả VI & EN, thiết lập GitHub Actions Android CI, và 7 cổng Code Review trước Phase 2 UAT trên điện thoại Honor thật.

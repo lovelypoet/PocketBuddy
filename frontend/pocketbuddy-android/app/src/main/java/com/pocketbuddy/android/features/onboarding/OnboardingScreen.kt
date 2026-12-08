@@ -97,6 +97,7 @@ import com.pocketbuddy.android.domain.LocalizedNames
 import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.AccountEntity
 import com.pocketbuddy.android.domain.model.AccountType
+import com.pocketbuddy.android.features.auth.AuthMode
 import com.pocketbuddy.android.services.BankNotificationListenerService
 
 private const val TOTAL_STEPS = 5
@@ -171,6 +172,7 @@ fun OnboardingScreen(
     initialUserName: String = "",
     initialGoals: Set<String> = emptySet(),
     initialCycleStartDay: Int = 1,
+    onOpenAuth: ((AuthMode) -> Unit)? = null,
     onFinish: (
         userName: String,
         goals: Set<String>,
@@ -978,36 +980,64 @@ fun OnboardingScreen(
 
         // Bottom Navigation / Aha Moment CTA
         if (step < TOTAL_STEPS - 1) {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (step > 0) {
-                    OutlinedButton(
-                        onClick = { step -= 1 },
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (step > 0) {
+                        OutlinedButton(
+                            onClick = { step -= 1 },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1f).height(52.dp)
+                        ) {
+                            Text(tr("Quay lại", "Back"))
+                        }
+                    }
+                    Button(
+                        onClick = { step += 1 },
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.weight(1f).height(52.dp)
+                        modifier = Modifier.weight(1.6f).height(52.dp)
                     ) {
-                        Text(tr("Quay lại", "Back"))
+                        Text(
+                            text = when (step) {
+                                0 -> tr("Bắt đầu thiết lập", "Get started")
+                                3 -> tr(
+                                    "Tiếp tục (${draftWallets.size} ví)",
+                                    "Continue (${draftWallets.size})"
+                                )
+                                else -> tr("Tiếp tục", "Continue")
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
-                Button(
-                    onClick = { step += 1 },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.weight(1.6f).height(52.dp)
-                ) {
-                    Text(
-                        text = when (step) {
-                            0 -> tr("Bắt đầu thiết lập", "Get started")
-                            3 -> tr(
-                                "Tiếp tục (${draftWallets.size} ví)",
-                                "Continue (${draftWallets.size})"
-                            )
-                            else -> tr("Tiếp tục", "Continue")
-                        },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+                if (step == 0 && onOpenAuth != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = tr("Đã có tài khoản?", "Already have an account?"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = tr(" Đăng nhập / Đăng ký", " Sign in / Sign up"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onOpenAuth(AuthMode.LOGIN) }
+                                .padding(horizontal = 4.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
         } else {

@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +57,9 @@ import com.pocketbuddy.android.domain.AppLanguage
 import com.pocketbuddy.android.domain.model.TransactionDetail
 import com.pocketbuddy.android.domain.parser.QuickAddParseResult
 import com.pocketbuddy.android.features.accounts.AccountsScreen
+import com.pocketbuddy.android.features.auth.AuthMode
+import com.pocketbuddy.android.features.auth.AuthScreen
+import com.pocketbuddy.android.features.auth.SocialAuthProvider
 import com.pocketbuddy.android.features.budgets.BudgetsScreen
 import com.pocketbuddy.android.features.home.HomeScreen
 import com.pocketbuddy.android.features.inbox.BankInboxScreen
@@ -137,6 +141,84 @@ fun PocketBuddyAppUi(
     var editingTransaction by remember { mutableStateOf<TransactionDetail?>(null) }
     var prefillQuickAdd by remember { mutableStateOf<QuickAddParseResult?>(null) }
     var prefillDate by remember { mutableStateOf<LocalDate?>(null) }
+    var authOverlayMode by remember { mutableStateOf<AuthMode?>(null) }
+
+    // Full-screen Login / Sign Up UI overlay (accessible from both Onboarding Step 1 and Settings; backend-ready)
+    if (authOverlayMode != null) {
+        val authSnackbarHost = remember { SnackbarHostState() }
+        fun showAuthPreviewToast(vi: String, en: String) {
+            coroutineScope.launch {
+                authSnackbarHost.showSnackbar(appLanguage.tr(vi, en))
+            }
+        }
+        Box(modifier = Modifier.fillMaxSize()) {
+            AuthScreen(
+                initialMode = authOverlayMode!!,
+                onLanguageChange = viewModel::setAppLanguage,
+                onBack = { authOverlayMode = null },
+                onContinueOffline = {
+                    authOverlayMode = null
+                    if (onboardingCompleted == false) {
+                        viewModel.skipOnboarding()
+                    }
+                },
+                onPhoneLogin = { payload ->
+                    showAuthPreviewToast(
+                        "Đăng nhập SĐT ${payload.dialCode} ${payload.phoneNumber} sẽ hoạt động khi bật đồng bộ đám mây",
+                        "Phone sign-in will activate once cloud sync is enabled"
+                    )
+                },
+                onEmailLogin = { payload ->
+                    showAuthPreviewToast(
+                        "Đăng nhập ${payload.email} sẽ hoạt động khi bật đồng bộ đám mây",
+                        "Email sign-in will activate once cloud sync is enabled"
+                    )
+                },
+                onSignUp = { payload ->
+                    showAuthPreviewToast(
+                        "Tài khoản ${payload.fullName} sẽ được tạo khi kết nối dịch vụ đám mây",
+                        "Account creation will activate once cloud sync is enabled"
+                    )
+                },
+                onSocialLogin = { provider, activeMode ->
+                    val providerLabel = if (provider == SocialAuthProvider.FACEBOOK) "Facebook" else "Gmail"
+                    val actionVi = if (activeMode == AuthMode.LOGIN) "Đăng nhập" else "Đăng ký"
+                    val actionEn = if (activeMode == AuthMode.LOGIN) "sign-in" else "sign-up"
+                    showAuthPreviewToast(
+                        "$actionVi $providerLabel sẽ hoạt động khi bật đồng bộ đám mây",
+                        "$providerLabel $actionEn will activate once cloud sync is enabled"
+                    )
+                },
+                onVerifyOtp = { dial, phone, code ->
+                    showAuthPreviewToast(
+                        "Đã nhận mã $code cho $dial $phone · Chờ kết nối xác thực đám mây",
+                        "Code $code received for $dial $phone · Waiting for cloud sync"
+                    )
+                },
+                onRequestPasswordReset = { contact ->
+                    showAuthPreviewToast(
+                        "Yêu cầu đặt lại mật khẩu cho $contact sẽ được gửi khi bật dịch vụ đám mây",
+                        "Password reset for $contact will activate once cloud sync is enabled"
+                    )
+                }
+            )
+            SnackbarHost(
+                hostState = authSnackbarHost,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 64.dp)
+            ) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    shape = RoundedCornerShape(14.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+        }
+        return
+    }
 
     // Show 5-step MVP Onboarding Wizard on first launch (or when re-opened from Settings)
     when (onboardingCompleted) {
@@ -152,6 +234,7 @@ fun PocketBuddyAppUi(
                 initialUserName = userName,
                 initialGoals = financialGoals,
                 initialCycleStartDay = cycleStartDay,
+                onOpenAuth = { mode -> authOverlayMode = mode },
                 onFinish = { name, goals, cycleDay, currency, wallets, enableNoti, openFirstTx ->
                     viewModel.completeOnboarding(
                         userName = name,
@@ -470,6 +553,7 @@ fun PocketBuddyAppUi(
                             navController.popBackStack()
                             viewModel.reopenOnboarding()
                         },
+                        onOpenAuth = { mode -> authOverlayMode = mode },
                         onShowMessage = { msg ->
                             coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                         }

@@ -95,3 +95,7 @@
   - Bộ chọn ngôn ngữ `[ Tiếng Việt | English ]` có mặt ngay ở **Bước 1 Onboarding** và ngay đầu màn **Cài đặt** — chuyển đổi tức thì 0ms qua `CompositionLocalProvider(LocalAppLanguage)` không khởi động lại Activity.
   - Tự động dịch 15 danh mục mặc định, ví `Tiền mặt` ↔ `Cash`, định dạng ngày/tháng/thứ (`Tháng 12/2026` ↔ `Dec 2026`, `T2–CN` ↔ `Mon–Sun`, `4tr` ↔ `4M`), nhãn enum và gợi ý Quick-Add tiếng Anh, đồng thời giữ nguyên 100% tên ví/danh mục do người dùng tự đặt.
   - Đã kiểm duyệt bản tiếng Anh qua **Codex CLI UI/UX Judge: 9,0/10** (Onboarding 9,3 · Overview 9,2 · Budgets 9,2 · Editor 9,1 · Reconcile 9,0 · Settings 9,0 · 0% lọt chữ tiếng Việt).
+- **Màn hình Đăng nhập & Đăng ký (`features/auth/AuthScreen.kt` — UI-Only / Sẵn sàng nối Backend):**
+  - Hai lối vào tự nhiên (Onboarding Bước 1 + thẻ `Tài khoản & Đồng bộ đám mây` trong Cài đặt), vẫn giữ nguyên lối thoát `Tiếp tục dùng offline` theo triết lý Offline-first.
+  - Hỗ trợ Đăng nhập bằng **Số điện thoại (`+84`/`+33`/`+1`/`+44`/`+81`, mật khẩu hoặc mã OTP 6 chữ số)**, **Email**, **Quên mật khẩu**, và Đăng ký (Họ tên, SĐT, Email tùy chọn, thanh đo độ mạnh mật khẩu 3 bậc, xác nhận điều khoản).
+  - Nút mạng xã hội thương hiệu rõ ràng & đạt chuẩn tương phản WCAG AA: **Facebook xanh dương (`#166FE5`)** với biểu tượng `f` vector trắng và **Gmail đỏ (`#D93025`)** với biểu tượng phong bì `M` vector trắng (đồng nhất hình tròn `26dp`).
