@@ -1,5 +1,11 @@
 package com.pocketbuddy.android.features.home
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,8 +29,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -62,11 +70,13 @@ import com.pocketbuddy.android.components.FrogMood
 import com.pocketbuddy.android.components.PocketCard
 import com.pocketbuddy.android.components.PocketFrogEmptyStateCard
 import com.pocketbuddy.android.components.TransactionRow
+import com.pocketbuddy.android.domain.AppLanguage
 import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
 import com.pocketbuddy.android.domain.model.AccountWithBalance
 import com.pocketbuddy.android.domain.model.DailyTargetStatus
 import com.pocketbuddy.android.domain.model.TransactionDetail
+import com.pocketbuddy.android.domain.model.TransactionSource
 import com.pocketbuddy.android.domain.model.TransactionType
 import com.pocketbuddy.android.domain.parser.QuickAddParseResult
 import java.time.LocalDate
@@ -80,9 +90,11 @@ fun HomeScreen(
     todayTransactions: List<TransactionDetail>,
     pendingCount: Int,
     financialGoals: Set<String> = emptySet(),
-    onParseQuickAdd: (String) -> QuickAddParseResult,
+    onParseQuickAdd: (String, TransactionSource) -> QuickAddParseResult,
     onSaveQuickAdd: (QuickAddParseResult) -> Unit,
     onEditQuickAdd: (QuickAddParseResult) -> Unit,
+    onOpenReceiptScanner: () -> Unit = {},
+    onShowMessage: (String) -> Unit = {},
     onOpenBudgets: () -> Unit,
     onOpenInbox: () -> Unit,
     onOpenAllTransactions: () -> Unit,
@@ -100,13 +112,52 @@ fun HomeScreen(
         }
     }
     var quickInput by rememberSaveable { mutableStateOf("") }
-    val parsedPreview = remember(quickInput, accountsWithBalances) {
-        if (quickInput.isBlank()) null else onParseQuickAdd(quickInput)
+    var isVoiceInput by rememberSaveable { mutableStateOf(false) }
+    val activeSource = if (isVoiceInput) TransactionSource.VOICE else TransactionSource.QUICK_TEXT
+    val parsedPreview = remember(quickInput, activeSource, accountsWithBalances) {
+        if (quickInput.isBlank()) null else onParseQuickAdd(quickInput, activeSource)
     }
 
     val financeColors = LocalFinanceColors.current
     val lang = LocalAppLanguage.current
     val today = LocalDate.now()
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!spoken.isNullOrBlank()) {
+                isVoiceInput = true
+                quickInput = spoken
+            }
+        }
+    }
+
+    fun launchVoiceQuickAdd() {
+        val localeTag = if (lang == AppLanguage.VI) "vi-VN" else "en-US"
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
+            putExtra(
+                RecognizerIntent.EXTRA_PROMPT,
+                lang.tr("Nói giao dịch (VD: Phở bò 55 nghìn)...", "Speak expense (e.g. Coffee 4.50 euros)...")
+            )
+        }
+        try {
+            speechLauncher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            onShowMessage(
+                lang.tr(
+                    "Thiết bị chưa có nhận diện giọng nói. Bạn có thể gõ trực tiếp ở thanh nhập nhanh!",
+                    "Voice recognition isn't installed on this device. You can type directly in Quick Add!"
+                )
+            )
+        }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -326,12 +377,15 @@ fun HomeScreen(
             }
         }
 
-        // 3. Clean Minimal Quick-Add Input (no suggestion chips!)
+        // 3. Clean Minimal Quick-Add Input + On-Device Voice & Receipt OCR Actions
         item(key = "home_quick_add") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = quickInput,
-                    onValueChange = { quickInput = it },
+                    onValueChange = {
+                        quickInput = it
+                        isVoiceInput = false
+                    },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
@@ -343,8 +397,8 @@ fun HomeScreen(
                     placeholder = {
                         Text(
                             text = tr(
-                                "Nhập nhanh (VD: phở 55k, cafe 4.5€)...",
-                                "Add expense, e.g. coffee 4.50€"
+                                "Phở 55k, cà phê 4.5€",
+                                "Coffee 4.50€, lunch 12$"
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -352,8 +406,49 @@ fun HomeScreen(
                     },
                     trailingIcon = {
                         if (quickInput.isNotEmpty()) {
-                            IconButton(onClick = { quickInput = "" }) {
+                            IconButton(
+                                onClick = {
+                                    quickInput = ""
+                                    isVoiceInput = false
+                                }
+                            ) {
                                 Icon(Icons.Rounded.Close, contentDescription = tr("Xóa nội dung", "Clear text"))
+                            }
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.padding(end = 6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .height(22.dp)
+                                        .background(MaterialTheme.colorScheme.outlineVariant)
+                                )
+                                Spacer(modifier = Modifier.width(2.dp))
+                                IconButton(
+                                    onClick = { launchVoiceQuickAdd() },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Mic,
+                                        contentDescription = tr("Nhập bằng giọng nói", "Voice quick add"),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onOpenReceiptScanner,
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DocumentScanner,
+                                        contentDescription = tr("Quét hóa đơn", "Scan receipt"),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
                     },
@@ -431,6 +526,7 @@ fun HomeScreen(
                                     onClick = {
                                         onEditQuickAdd(preview)
                                         quickInput = ""
+                                        isVoiceInput = false
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {
@@ -442,6 +538,7 @@ fun HomeScreen(
                                     onClick = {
                                         onSaveQuickAdd(preview)
                                         quickInput = ""
+                                        isVoiceInput = false
                                     },
                                     enabled = preview.isReadyToSave,
                                     modifier = Modifier.weight(1.3f)

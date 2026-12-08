@@ -129,5 +129,5 @@
 ### 3.3 Post-Launch Tracking & Phase 2 Backlog
 - [ ] **L-09** Tổng hợp feedback tuần đầu sử dụng thực tế (các mẫu tin ngân hàng mới chưa khớp regex, nhu cầu danh mục/báo cáo)
 - [ ] **L-10** Hotfix nhanh các mẫu regex ngân hàng phát sinh từ thông báo thật (nếu có)
-- [ ] **L-11** Chốt Backlog Giai đoạn 2: Đồng bộ Cloud với `PocketBuddy.Api` (.NET 10) & `pocketbuddy-web`, Quét hóa đơn OCR, Home Screen Widget (Glance), Giao dịch định kỳ
+- [ ] **L-11** Chốt Backlog Giai đoạn 2: Đồng bộ Cloud với `PocketBuddy.Api` (.NET 10) & `pocketbuddy-web`, Home Screen Widget (Glance), Giao dịch định kỳ *(Đã hoàn thành sớm Quét hóa đơn OCR On-Device + Smart Insights/Forecast + Voice Quick-Add trên nhánh `feat/android-smart-ondevice`!)*
 - [ ] **L-12** Retrospective team: rút kinh nghiệm Giai đoạn 1

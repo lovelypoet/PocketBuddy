@@ -44,12 +44,14 @@ import com.pocketbuddy.android.components.DonutSpendingChart
 import com.pocketbuddy.android.components.PocketCard
 import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
+import com.pocketbuddy.android.domain.SmartInsightsSnapshot
 import com.pocketbuddy.android.domain.model.OverallPeriodMode
 import com.pocketbuddy.android.domain.model.PeriodSummary
 import com.pocketbuddy.android.domain.model.TransactionDetail
 import com.pocketbuddy.android.features.dashboard.MonthlyCashflowCalendar
 import com.pocketbuddy.android.features.dashboard.OverallPeriodHeader
 import com.pocketbuddy.android.features.dashboard.SelectedDayTransactionsPanel
+import com.pocketbuddy.android.features.dashboard.SmartInsightsCard
 import com.pocketbuddy.android.features.dashboard.WeeklySpendingBarChart
 import java.time.LocalDate
 import java.time.YearMonth
@@ -64,12 +66,14 @@ fun OverallScreen(
     selectedCalendarDate: LocalDate?,
     selectedDayTransactions: List<TransactionDetail>,
     overallSummary: PeriodSummary,
+    smartInsights: SmartInsightsSnapshot = SmartInsightsSnapshot(null, emptyList(), emptyList(), 0L),
     onPeriodModeChange: (OverallPeriodMode) -> Unit,
     onPreviousPeriod: () -> Unit,
     onNextPeriod: () -> Unit,
     onSelectCalendarDate: (LocalDate?) -> Unit,
     onAddTransactionForDate: (LocalDate) -> Unit,
     onOpenCategoryTransactions: (Long) -> Unit,
+    onOpenAllTransactions: () -> Unit = {},
     onSelectTransaction: (TransactionDetail) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -258,6 +262,18 @@ fun OverallScreen(
                     totalExpense = overallSummary.totalExpense,
                     baseCurrency = baseCurrency,
                     onCategoryClick = onOpenCategoryTransactions
+                )
+            }
+        }
+
+        // 5. On-Device Smart Insights, Month-End Forecast & Recurring Bill Radar
+        if (!smartInsights.isEmpty) {
+            item(key = "overall_smart_insights") {
+                SmartInsightsCard(
+                    snapshot = smartInsights,
+                    baseCurrency = baseCurrency,
+                    onInsightCategoryClick = onOpenCategoryTransactions,
+                    onOpenActivity = onOpenAllTransactions
                 )
             }
         }

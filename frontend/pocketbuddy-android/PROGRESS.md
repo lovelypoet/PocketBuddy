@@ -110,7 +110,23 @@
   - **Đăng ký (`Sign Up`):** Họ và tên, Số điện thoại, Email (tùy chọn), Mật khẩu có **thanh đo độ mạnh 3 mức**, Xác nhận mật khẩu kiểm tra khớp trực tiếp và hộp kiểm Điều khoản.
   - **Nút mạng xã hội màu thương hiệu chuẩn:** **Facebook xanh dương (`#166FE5`)** với biểu tượng `f` vector tự vẽ và **Gmail đỏ (`#D93025`)** với biểu tượng `M` vector tự vẽ — đặt gọn dưới vạch ngăn cách `hoặc tiếp tục với`.
   - **Hợp đồng Callback sạch cho đội Backend:** `PhoneLoginPayload`, `EmailLoginPayload`, `SignUpPayload`, `SocialAuthProvider`, `onVerifyOtp`, `onRequestPasswordReset` sẵn sàng nối thẳng vào `PocketBuddy.Api` (.NET 10) mà không cần sửa lại UI.
-- **Lối vào tự nhiên & Kiểm thử:** Gắn nút mở trực tiếp từ **Onboarding Bước 1** (`Đã có tài khoản? Đăng nhập / Đăng ký`) và thẻ **`Tài khoản & Đồng bộ đám mây`** ngay đầu **Cài đặt**; xác nhận **8/8 kịch bản UI Auth PASS**, **42/42 unit tests PASS**, **0 cảnh báo compiler** và qua kiểm duyệt **Codex CLI UI/UX Judge (2 vòng: 8,9/10 → 9,2/10 — Login VI 9,3 · OTP 9,3 · Sign Up 9,2–9,3 · Settings Entry 9,2)**!
+- **Lối vào tự nhiên & Kiểm thử:** Gắn nút mở trực tiếp từ **Onboarding Bước 1** (`Đã có tài khoản? Đăng nhập / Đăng ký`) và thẻ **`Tài khoản & Đồng bộ đám mây`** ngay đầu **Cài đặt**; xác nhận **8/8 kịch bản UI Auth PASS**, **42/42 unit tests PASS**, **0 cảnh báo compiler** và qua kiểm duyệt **Codex CLI UI/UX Judge (2 vòng: 8,9/10 → 9,2/10 — Login VI 9,3 · OTP 9,3 · Sign Up 9,2–9,3 · Settings Entry 9,2)**! Đã commit (`e75b4a8`) & push lên `origin/feat/android-auth-screens`.
+
+### 2026-12-08 — Milestone 10: Trí tuệ tài chính 100% On-Device — Chặng A (ML/Insights/Voice) + Chặng B (Unbundled ML Kit OCR) (`feat/android-smart-ondevice`)
+- **Kiến trúc $0 chi phí LLM · 0 đụng Backend · 0 quyền nhạy cảm mới:**
+  - **Chặng A (Pure Kotlin + Android OS, 0 KB thư viện ngoài):**
+    - `domain/SmartCategorizer.kt`: Bộ phân loại **Multinomial Naive Bayes tự học cục bộ** (unigram + bigram, làm mượt Laplace, ngưỡng margin tự tin `0.28`) học trực tiếp từ lịch sử Room của người dùng (`< 2ms`), nối vào Priority 3 của `VietnameseQuickAddParser`; kèm `SpokenAmountNormalizer` chuẩn hóa lời nói số tiền VI/EN (`"phở bò năm mươi lăm nghìn"` → `55k`, `"một triệu rưỡi"` → `1.5tr`, `"coffee four point five euros"` → `4.5 eur`).
+    - `domain/FinanceInsightsEngine.kt` + `features/dashboard/SmartInsightsCard.kt`: Động cơ phân tích & dự báo chi cuối tháng (tuyến tính minh bạch khi dữ liệu còn thưa, tách trọng số ngày thường/cuối tuần khi đủ dữ liệu, làm tròn VND về `1.000đ`, làm tròn `ceil` ngày chạm hạn mức), phát hiện tăng đột biến danh mục (`>= +35%`), cảnh báo trùng giao dịch 15 phút (chạm mở thẳng tab `Giao dịch`), Radar hóa đơn định kỳ 21 ngày tới — tuyệt đối loại trừ `TRANSFER`, hiển thị song ngữ `VI`/`EN` trên `OverallScreen`.
+    - **Voice Quick-Add (`HomeScreen.kt`):** Nút Micro gọi `RecognizerIntent.ACTION_RECOGNIZE_SPEECH` (tự động `vi-VN` / `en-US`, xử lý êm khi máy không cài dịch vụ giọng nói, không cần quyền `RECORD_AUDIO`) và lưu với `TransactionSource.VOICE`.
+  - **Chặng B (Unbundled Google Play Services ML Kit OCR, không phình APK):**
+    - Thêm `play-services-mlkit-text-recognition:19.0.1` + `play-services-mlkit-document-scanner:16.0.0-beta1` + `kotlinx-coroutines-play-services:1.9.0` (Debug APK chỉ tăng từ `18.21 MB` → `19.92 MB`, Release R8 ước tính chỉ `~0.6 MB`).
+    - `domain/parser/ReceiptOcrParser.kt` & `services/ReceiptOcrService.kt`: Nhóm dòng văn bản theo tọa độ 2D (`centerY`), ưu tiên dự đoán danh mục theo tên cửa hàng trước khi fallback sang danh sách món, tự lọc `VAT/TVA/tiền khách đưa/tiền thừa`, hỗ trợ đa tiền tệ `VND/EUR/USD/GBP/JPY`.
+    - `features/transactions/ReceiptScannerSheet.kt`: Hỗ trợ Chụp hóa đơn tự căn chỉnh (`GmsDocumentScanning`), Chọn ảnh (`PickVisualMedia`, 0 quyền bộ nhớ), 2 hóa đơn mẫu 2D (`WinMart+ VND` & `Carrefour EUR` gắn badge `Mẫu thử`), hiển thị minh bạch số tiền quy đổi khi khác tiền tệ ví, và tự điền trực tiếp vào `TransactionEditorSheet` (`TransactionSource.OCR`, thu gọn danh mục để hiện toàn bộ danh sách tách món, đối chiếu tổng món + nút `Hoàn tác` khi xóa món).
+- **Kiểm thử & Kiểm duyệt độc lập:**
+  - **54/54 JVM unit tests PASS** (+12 test mới: `SmartCategorizerTest`, `FinanceInsightsEngineTest`, `ReceiptOcrParserTest`), **0 lỗi, 0 cảnh báo compiler**.
+  - **Android 15 Emulator E2E (`scratch/e2e_smart_ondevice.py`): 12/12 PASS · 0 crash · 0% lọt chữ Việt ở bản EN** (Voice/Scan bar → WinMart+ VND OCR → Editor prefill & save → Carrefour EUR cross-currency preview → Spoken VI normalization + Duplicate Guard → SmartInsightsCard song ngữ VI & EN).
+  - **Codex CLI UI/UX Judge (2 vòng trên ảnh chụp thật): 7,2/10 → 8,7/10** (Home Quick-Add `9,0`, WinMart Scanner `9,1`, Editor `8,9`, Carrefour EN `8,8`) + chốt luôn 4 tinh chỉnh toán học/ngôn ngữ cuối (fix trọng số cuối tuần khi dữ liệu thưa `295k/8d → ~1.143.000đ`, `ceil` ngày chạm mức `ngày 11`, đồng bộ tên tab `Giao dịch`, bỏ chữ `OCR` thừa).
+  - Sửa luôn phép làm tròn tỷ lệ `DonutSpendingChart` để tổng luôn đạt đúng `100%` (khắc phục trường hợp `62% + 37% = 99%`).
 
 ---
 
@@ -128,5 +144,5 @@
 ---
 
 ## 4. Bước tiếp theo ngay bây giờ (Next Actions)
-1. **Commit & Push nhánh `feat/android-auth-screens`** để bạn của bạn (Backend) có sẵn màn Đăng nhập / Đăng ký + hợp đồng payload để nối API.
+1. **Commit & Push nhánh `feat/android-smart-ondevice`** (sau khi người dùng xác nhận) để lưu trữ toàn bộ tính năng AI On-Device (Chặng A + Chặng B).
 2. **Final Quality Gate (`C-25`, `C-04`, `C-31 → C-37`):** Kiểm tra Dark Mode + Font scale 150% trên cả VI & EN, thiết lập GitHub Actions Android CI, và 7 cổng Code Review trước Phase 2 UAT trên điện thoại Honor thật.

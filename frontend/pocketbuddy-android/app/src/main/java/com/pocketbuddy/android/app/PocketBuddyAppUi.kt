@@ -56,6 +56,7 @@ import com.pocketbuddy.android.app.i18n.tr
 import com.pocketbuddy.android.domain.AppLanguage
 import com.pocketbuddy.android.domain.model.TransactionDetail
 import com.pocketbuddy.android.domain.parser.QuickAddParseResult
+import com.pocketbuddy.android.domain.parser.ReceiptParseResult
 import com.pocketbuddy.android.features.accounts.AccountsScreen
 import com.pocketbuddy.android.features.auth.AuthMode
 import com.pocketbuddy.android.features.auth.AuthScreen
@@ -66,6 +67,7 @@ import com.pocketbuddy.android.features.inbox.BankInboxScreen
 import com.pocketbuddy.android.features.onboarding.OnboardingScreen
 import com.pocketbuddy.android.features.overall.OverallScreen
 import com.pocketbuddy.android.features.settings.SettingsScreen
+import com.pocketbuddy.android.features.transactions.ReceiptScannerSheet
 import com.pocketbuddy.android.features.transactions.TransactionEditorSheet
 import com.pocketbuddy.android.features.transactions.TransactionsScreen
 import kotlinx.coroutines.launch
@@ -116,6 +118,7 @@ fun PocketBuddyAppUi(
     val todayTransactions by viewModel.todayTransactions.collectAsStateWithLifecycle()
     val todayDailyTarget by viewModel.todayDailyTarget.collectAsStateWithLifecycle()
     val overallSummary by viewModel.overallSummary.collectAsStateWithLifecycle()
+    val smartInsights by viewModel.smartInsights.collectAsStateWithLifecycle()
     val txCategoryFilterId by viewModel.txCategoryFilterId.collectAsStateWithLifecycle()
     val accountsWithBalances by viewModel.accountsWithBalances.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
@@ -138,8 +141,10 @@ fun PocketBuddyAppUi(
     }
 
     var showTransactionSheet by remember { mutableStateOf(false) }
+    var showReceiptScanner by remember { mutableStateOf(false) }
     var editingTransaction by remember { mutableStateOf<TransactionDetail?>(null) }
     var prefillQuickAdd by remember { mutableStateOf<QuickAddParseResult?>(null) }
+    var prefillReceipt by remember { mutableStateOf<ReceiptParseResult?>(null) }
     var prefillDate by remember { mutableStateOf<LocalDate?>(null) }
     var authOverlayMode by remember { mutableStateOf<AuthMode?>(null) }
 
@@ -247,6 +252,7 @@ fun PocketBuddyAppUi(
                     if (openFirstTx) {
                         editingTransaction = null
                         prefillQuickAdd = null
+                        prefillReceipt = null
                         prefillDate = null
                         showTransactionSheet = true
                     }
@@ -365,6 +371,7 @@ fun PocketBuddyAppUi(
                     onClick = {
                         editingTransaction = null
                         prefillQuickAdd = null
+                        prefillReceipt = null
                         prefillDate = null
                         showTransactionSheet = true
                     },
@@ -411,8 +418,13 @@ fun PocketBuddyAppUi(
                         onEditQuickAdd = { parsed ->
                             editingTransaction = null
                             prefillQuickAdd = parsed
+                            prefillReceipt = null
                             prefillDate = null
                             showTransactionSheet = true
+                        },
+                        onOpenReceiptScanner = { showReceiptScanner = true },
+                        onShowMessage = { msg ->
+                            coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                         },
                         onOpenBudgets = { navigateToTab(TopTab.BUDGETS.route) },
                         onOpenInbox = { navController.navigate(ROUTE_INBOX) },
@@ -423,6 +435,7 @@ fun PocketBuddyAppUi(
                         onSelectTransaction = { detail ->
                             editingTransaction = detail
                             prefillQuickAdd = null
+                            prefillReceipt = null
                             prefillDate = null
                             showTransactionSheet = true
                         }
@@ -439,6 +452,7 @@ fun PocketBuddyAppUi(
                         selectedCalendarDate = selectedCalendarDate,
                         selectedDayTransactions = selectedDayTransactions,
                         overallSummary = overallSummary,
+                        smartInsights = smartInsights,
                         onPeriodModeChange = viewModel::setOverallPeriodMode,
                         onPreviousPeriod = viewModel::previousOverallPeriod,
                         onNextPeriod = viewModel::nextOverallPeriod,
@@ -446,6 +460,7 @@ fun PocketBuddyAppUi(
                         onAddTransactionForDate = { date ->
                             editingTransaction = null
                             prefillQuickAdd = null
+                            prefillReceipt = null
                             prefillDate = date
                             showTransactionSheet = true
                         },
@@ -453,9 +468,14 @@ fun PocketBuddyAppUi(
                             viewModel.setTransactionCategoryFilter(catId)
                             navigateToTab(TopTab.TRANSACTIONS.route)
                         },
+                        onOpenAllTransactions = {
+                            viewModel.setTransactionCategoryFilter(null)
+                            navigateToTab(TopTab.TRANSACTIONS.route)
+                        },
                         onSelectTransaction = { detail ->
                             editingTransaction = detail
                             prefillQuickAdd = null
+                            prefillReceipt = null
                             prefillDate = null
                             showTransactionSheet = true
                         }
@@ -474,12 +494,14 @@ fun PocketBuddyAppUi(
                         onSelectTransaction = { detail ->
                             editingTransaction = detail
                             prefillQuickAdd = null
+                            prefillReceipt = null
                             prefillDate = null
                             showTransactionSheet = true
                         },
                         onAddTransaction = {
                             editingTransaction = null
                             prefillQuickAdd = null
+                            prefillReceipt = null
                             prefillDate = null
                             showTransactionSheet = true
                         }
@@ -570,11 +592,20 @@ fun PocketBuddyAppUi(
             exchangeRatesToVnd = exchangeRatesToVnd,
             initialDetail = editingTransaction,
             prefillQuickAdd = prefillQuickAdd,
+            prefillReceipt = prefillReceipt,
             prefillDate = prefillDate,
+            onOpenReceiptScanner = {
+                showTransactionSheet = false
+                prefillQuickAdd = null
+                prefillReceipt = null
+                prefillDate = null
+                showReceiptScanner = true
+            },
             onDismiss = {
                 showTransactionSheet = false
                 editingTransaction = null
                 prefillQuickAdd = null
+                prefillReceipt = null
                 prefillDate = null
             },
             onSave = { existingId, type, amount, currencyCode, accountId, toAccountId, toAmount, categoryId, merchant, note, timeMillis, source, items ->
@@ -596,14 +627,32 @@ fun PocketBuddyAppUi(
                 showTransactionSheet = false
                 editingTransaction = null
                 prefillQuickAdd = null
+                prefillReceipt = null
                 prefillDate = null
             },
             onDelete = { id ->
                 viewModel.deleteTransaction(id)
                 showTransactionSheet = false
                 editingTransaction = null
+                prefillReceipt = null
                 prefillDate = null
             }
+        )
+    }
+
+    if (showReceiptScanner) {
+        ReceiptScannerSheet(
+            exchangeRatesToVnd = exchangeRatesToVnd,
+            onParseOcrLines = viewModel::parseReceiptOcrLines,
+            onApplyReceipt = { result ->
+                showReceiptScanner = false
+                editingTransaction = null
+                prefillQuickAdd = null
+                prefillDate = null
+                prefillReceipt = result
+                showTransactionSheet = true
+            },
+            onDismiss = { showReceiptScanner = false }
         )
     }
 }

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -67,9 +68,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pocketbuddy.android.app.i18n.localizedCategoryName
 import com.pocketbuddy.android.app.i18n.tr
 import com.pocketbuddy.android.app.theme.LocalFinanceColors
 import com.pocketbuddy.android.components.AccountDropdownSelector
+import com.pocketbuddy.android.components.CategoryBadge
 import com.pocketbuddy.android.components.CategoryIconGrid
 import com.pocketbuddy.android.components.FinancialCalculatorKeypad
 import com.pocketbuddy.android.components.LargeBalanceInputField
@@ -86,6 +89,7 @@ import com.pocketbuddy.android.domain.model.TransactionItemEntity
 import com.pocketbuddy.android.domain.model.TransactionSource
 import com.pocketbuddy.android.domain.model.TransactionType
 import com.pocketbuddy.android.domain.parser.QuickAddParseResult
+import com.pocketbuddy.android.domain.parser.ReceiptParseResult
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -106,7 +110,9 @@ fun TransactionEditorSheet(
     exchangeRatesToVnd: Map<String, Double>,
     initialDetail: TransactionDetail? = null,
     prefillQuickAdd: QuickAddParseResult? = null,
+    prefillReceipt: ReceiptParseResult? = null,
     prefillDate: LocalDate? = null,
+    onOpenReceiptScanner: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onSave: (
         existingId: Long,
@@ -131,12 +137,17 @@ fun TransactionEditorSheet(
     val initialTx = initialDetail?.transaction
 
     var type by remember {
-        mutableStateOf(initialTx?.type ?: prefillQuickAdd?.type ?: TransactionType.EXPENSE)
+        mutableStateOf(
+            initialTx?.type
+                ?: prefillQuickAdd?.type
+                ?: if (prefillReceipt != null) TransactionType.EXPENSE else TransactionType.EXPENSE
+        )
     }
     var selectedAccountId by remember {
         mutableLongStateOf(
             initialTx?.accountId
                 ?: prefillQuickAdd?.suggestedAccount?.id
+                ?: prefillReceipt?.suggestedAccount?.id
                 ?: accounts.firstOrNull()?.id
                 ?: 0L
         )
@@ -152,7 +163,11 @@ fun TransactionEditorSheet(
 
     val selectedAccount = accounts.firstOrNull { it.id == selectedAccountId }
     val selectedToAccount = accounts.firstOrNull { it.id == selectedToAccountId }
-    val activeCurrencyCode = selectedAccount?.currencyCode ?: initialTx?.currencyCode ?: prefillQuickAdd?.currencyCode ?: "VND"
+    val activeCurrencyCode = selectedAccount?.currencyCode
+        ?: initialTx?.currencyCode
+        ?: prefillQuickAdd?.currencyCode
+        ?: prefillReceipt?.currencyCode
+        ?: "VND"
     val activeCurrencyInfo = SupportedCurrencies.of(activeCurrencyCode)
     val allowDecimals = activeCurrencyInfo.decimalDigits > 0
 
@@ -168,12 +183,23 @@ fun TransactionEditorSheet(
             when {
                 initialTx != null -> CurrencyConverter.formatMinorToEditableMajor(initialTx.amount, initialTx.currencyCode)
                 prefillQuickAdd?.amount != null -> CurrencyConverter.formatMinorToEditableMajor(prefillQuickAdd.amount, prefillQuickAdd.currencyCode)
+                prefillReceipt?.totalAmountMinor != null -> {
+                    val convertedTotal = CurrencyConverter.convert(
+                        amountMinor = prefillReceipt.totalAmountMinor,
+                        fromCode = prefillReceipt.currencyCode,
+                        toCode = activeCurrencyCode,
+                        ratesToVnd = exchangeRatesToVnd
+                    )
+                    CurrencyConverter.formatMinorToEditableMajor(convertedTotal, activeCurrencyCode)
+                }
                 else -> ""
             }
         )
     }
     // Open built-in calculator by default on brand-new blank transaction for 0-extra-tap speed!
-    var showCalculator by remember { mutableStateOf(initialTx == null && prefillQuickAdd?.amount == null) }
+    var showCalculator by remember {
+        mutableStateOf(initialTx == null && prefillQuickAdd?.amount == null && prefillReceipt?.totalAmountMinor == null)
+    }
 
     // Explicit separation between Automatic Offline Estimate vs Manual Override for cross-currency transfers
     var customToAmountEnabled by remember { mutableStateOf(initialTx?.toAmount != null) }
@@ -191,16 +217,27 @@ fun TransactionEditorSheet(
         mutableLongStateOf(
             initialTx?.categoryId
                 ?: prefillQuickAdd?.suggestedCategory?.id
+                ?: prefillReceipt?.suggestedCategory?.id
                 ?: categories.firstOrNull { it.type == type }?.id
                 ?: 0L
         )
     }
-    var merchantName by remember { mutableStateOf(initialTx?.merchantName.orEmpty()) }
-    var note by remember { mutableStateOf(initialTx?.note ?: prefillQuickAdd?.note.orEmpty()) }
+    var merchantName by remember {
+        mutableStateOf(initialTx?.merchantName ?: prefillReceipt?.merchantName.orEmpty())
+    }
+    var note by remember {
+        mutableStateOf(initialTx?.note ?: prefillQuickAdd?.note.orEmpty())
+    }
+    var showCategoryGrid by remember { mutableStateOf(prefillReceipt == null) }
+    var lastRemovedItem by remember { mutableStateOf<Pair<Int, DraftReceiptItem>?>(null) }
     var transactionTimeMillis by remember {
         mutableLongStateOf(
             initialTx?.transactionTimeMillis
                 ?: prefillQuickAdd?.transactionTimeMillis
+                ?: prefillReceipt?.transactionDate?.let { date ->
+                    val time = if (date == LocalDate.now()) LocalTime.now() else LocalTime.of(12, 0)
+                    FormatUtils.localDateTimeToMillis(LocalDateTime.of(date, time))
+                }
                 ?: prefillDate?.let { date ->
                     val time = if (date == LocalDate.now()) LocalTime.now() else LocalTime.of(12, 0)
                     FormatUtils.localDateTimeToMillis(LocalDateTime.of(date, time))
@@ -211,7 +248,9 @@ fun TransactionEditorSheet(
     var showDatePicker by remember { mutableStateOf(false) }
     var showExtraDetails by remember {
         mutableStateOf(
-            !initialTx?.merchantName.isNullOrBlank() || initialDetail?.items?.isNotEmpty() == true
+            !initialTx?.merchantName.isNullOrBlank() ||
+                initialDetail?.items?.isNotEmpty() == true ||
+                prefillReceipt != null
         )
     }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -220,6 +259,17 @@ fun TransactionEditorSheet(
         mutableStateListOf<DraftReceiptItem>().apply {
             initialDetail?.items?.forEach {
                 add(DraftReceiptItem(it.itemName, it.unitPrice, it.quantity))
+            }
+            if (initialDetail == null && prefillReceipt != null) {
+                prefillReceipt.items.forEach { item ->
+                    val convertedPrice = CurrencyConverter.convert(
+                        amountMinor = item.unitPriceMinor,
+                        fromCode = prefillReceipt.currencyCode,
+                        toCode = activeCurrencyCode,
+                        ratesToVnd = exchangeRatesToVnd
+                    )
+                    add(DraftReceiptItem(item.name, convertedPrice, item.quantity))
+                }
             }
         }
     }
@@ -296,9 +346,50 @@ fun TransactionEditorSheet(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    } else if (prefillReceipt != null && initialTx == null) {
+                        Text(
+                            text = tr(
+                                "Đã điền từ hóa đơn · kiểm tra trước khi lưu",
+                                "Filled from receipt · review before saving"
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    if (initialTx == null && onOpenReceiptScanner != null) {
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(onClick = onOpenReceiptScanner),
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DocumentScanner,
+                                    contentDescription = tr("Quét hóa đơn OCR", "Scan receipt OCR"),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (prefillReceipt != null) tr("Quét lại", "Rescan") else tr("Quét bill", "Scan"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
                     if (initialTx != null && onDelete != null) {
                         IconButton(onClick = { showDeleteConfirm = true }) {
                             Icon(
@@ -703,18 +794,78 @@ fun TransactionEditorSheet(
                         )
                     }
 
-                    // 4. Visual 3-Column Category Icon Grid (2-line wrapped, zero ellipsis, checkmark indicator)
+                    // 4. Category Selector — compact selected pill when prefilled from OCR so receipt items stay above the fold!
+                    val selectedCat = typedCategories.firstOrNull { it.id == selectedCategoryId }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = tr("Danh mục", "Category"),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        CategoryIconGrid(
-                            categories = typedCategories,
-                            selectedCategoryId = selectedCategoryId,
-                            onSelectCategory = { selectedCategoryId = it }
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = tr("Danh mục", "Category"),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (prefillReceipt != null || !showCategoryGrid) {
+                                Text(
+                                    text = if (showCategoryGrid) tr("Thu gọn", "Collapse") else tr("Đổi danh mục", "Change"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { showCategoryGrid = !showCategoryGrid }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        if (showCategoryGrid || selectedCat == null) {
+                            CategoryIconGrid(
+                                categories = typedCategories,
+                                selectedCategoryId = selectedCategoryId,
+                                onSelectCategory = {
+                                    selectedCategoryId = it
+                                    if (prefillReceipt != null) showCategoryGrid = false
+                                }
+                            )
+                        } else {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { showCategoryGrid = true },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    CategoryBadge(
+                                        iconKey = selectedCat.iconKey,
+                                        colorHex = selectedCat.colorHex,
+                                        size = 34.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = localizedCategoryName(selectedCat.name),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ExpandMore,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -919,23 +1070,121 @@ fun TransactionEditorSheet(
                                     )
 
                                     if (type == TransactionType.EXPENSE) {
-                                        draftItems.forEachIndexed { idx, item ->
+                                        if (draftItems.isNotEmpty()) {
+                                            val itemsSubtotal = draftItems.sumOf { it.unitPrice }
+                                            val matchesTotal = parsedAmountMinor > 0L && itemsSubtotal == parsedAmountMinor
+                                            val subFmt = CurrencyConverter.formatMoney(itemsSubtotal, activeCurrencyCode)
                                             Row(
-                                                modifier = Modifier.fillMaxWidth(),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 2.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Text(
-                                                    text = item.name,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    modifier = Modifier.weight(1f)
+                                                    text = tr(
+                                                        "Tổng ${draftItems.size} món: $subFmt",
+                                                        "${draftItems.size} items subtotal: $subFmt"
+                                                    ),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
-                                                Text(
-                                                    text = CurrencyConverter.formatMoney(item.unitPrice, activeCurrencyCode),
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                                IconButton(onClick = { draftItems.removeAt(idx) }) {
-                                                    Icon(Icons.Rounded.Close, contentDescription = tr("Xóa món", "Remove item"))
+                                                if (parsedAmountMinor > 0L) {
+                                                    Text(
+                                                        text = if (matchesTotal) {
+                                                            tr("Khớp tổng tiền", "Matches total")
+                                                        } else {
+                                                            val delta = parsedAmountMinor - itemsSubtotal
+                                                            val sign = if (delta > 0L) "+" else "-"
+                                                            tr(
+                                                                "Lệch $sign${CurrencyConverter.formatMoney(kotlin.math.abs(delta), activeCurrencyCode)}",
+                                                                "Diff $sign${CurrencyConverter.formatMoney(kotlin.math.abs(delta), activeCurrencyCode)}"
+                                                            )
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (matchesTotal) financeColors.income else MaterialTheme.colorScheme.tertiary
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            draftItems.forEachIndexed { idx, item ->
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(vertical = 2.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = item.name,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Text(
+                                                        text = CurrencyConverter.formatMoney(item.unitPrice, activeCurrencyCode),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    IconButton(
+                                                        onClick = {
+                                                            val removed = draftItems.removeAt(idx)
+                                                            lastRemovedItem = idx to removed
+                                                        },
+                                                        modifier = Modifier.size(30.dp)
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Rounded.Close,
+                                                            contentDescription = tr("Xóa món", "Remove item"),
+                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        lastRemovedItem?.let { (removedIdx, removedItem) ->
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = tr("Đã xóa \"${removedItem.name}\"", "Removed \"${removedItem.name}\""),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Text(
+                                                        text = tr("Hoàn tác", "Undo"),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .clickable {
+                                                                val insertAt = removedIdx.coerceIn(0, draftItems.size)
+                                                                draftItems.add(insertAt, removedItem)
+                                                                lastRemovedItem = null
+                                                            }
+                                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
                                                 }
                                             }
                                         }
@@ -1036,7 +1285,9 @@ fun TransactionEditorSheet(
                             if (type == TransactionType.TRANSFER) null else merchantName,
                             note,
                             transactionTimeMillis,
-                            initialTx?.source ?: if (prefillQuickAdd != null) TransactionSource.QUICK_TEXT else TransactionSource.MANUAL,
+                            initialTx?.source
+                                ?: prefillQuickAdd?.source
+                                ?: if (prefillReceipt != null) TransactionSource.OCR else TransactionSource.MANUAL,
                             items
                         )
                     },

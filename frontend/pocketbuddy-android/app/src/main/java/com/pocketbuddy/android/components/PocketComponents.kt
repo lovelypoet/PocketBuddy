@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +51,7 @@ import com.pocketbuddy.android.domain.model.CategorySpending
 import com.pocketbuddy.android.domain.model.TransactionDetail
 import com.pocketbuddy.android.domain.model.TransactionSource
 import com.pocketbuddy.android.domain.model.TransactionType
+import kotlin.math.roundToInt
 import java.time.YearMonth
 
 @Composable
@@ -210,7 +213,17 @@ fun DonutSpendingChart(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                breakdown.take(4).forEach { item ->
+                // Consistent rounded percentages that always sum to 100% when all categories fit
+                val visible = breakdown.take(4)
+                val roundedPcts = visible.map { (it.percentage * 100f).roundToInt() }.toMutableList()
+                if (breakdown.size <= 4 && roundedPcts.isNotEmpty()) {
+                    val diff = 100 - roundedPcts.sum()
+                    if (diff != 0) {
+                        val maxIdx = roundedPcts.indices.maxByOrNull { roundedPcts[it] } ?: 0
+                        roundedPcts[maxIdx] = (roundedPcts[maxIdx] + diff).coerceAtLeast(1)
+                    }
+                }
+                visible.forEachIndexed { idx, item ->
                     val rowMod = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
@@ -239,7 +252,7 @@ fun DonutSpendingChart(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "${(item.percentage * 100).toInt()}%",
+                            text = "${roundedPcts[idx]}%",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -403,22 +416,44 @@ fun TransactionRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (tx.source == TransactionSource.NOTIFICATION) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.NotificationsActive,
-                            contentDescription = tr("Từ thông báo ngân hàng", "From bank alert"),
-                            tint = financeColors.transfer,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    } else if (tx.source == TransactionSource.QUICK_TEXT) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = tr("Nhập nhanh", "Quick add"),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
-                        )
+                    when (tx.source) {
+                        TransactionSource.NOTIFICATION -> {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsActive,
+                                contentDescription = tr("Từ thông báo ngân hàng", "From bank alert"),
+                                tint = financeColors.transfer,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        TransactionSource.QUICK_TEXT -> {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = tr("Nhập nhanh", "Quick add"),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        TransactionSource.VOICE -> {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.Mic,
+                                contentDescription = tr("Nhập bằng giọng nói", "Voice input"),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        TransactionSource.OCR -> {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.DocumentScanner,
+                                contentDescription = tr("Quét hóa đơn OCR", "Scanned receipt"),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        TransactionSource.MANUAL -> Unit
                     }
                 }
                 Spacer(modifier = Modifier.height(2.dp))

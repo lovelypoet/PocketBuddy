@@ -5,8 +5,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.pocketbuddy.android.domain.AppLanguage
 import com.pocketbuddy.android.domain.CurrencyConverter
+import com.pocketbuddy.android.domain.FinanceInsightsEngine
 import com.pocketbuddy.android.domain.FormatUtils
 import com.pocketbuddy.android.domain.ReconcileStrategy
+import com.pocketbuddy.android.domain.SmartInsightsSnapshot
 import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.AccountEntity
 import com.pocketbuddy.android.domain.model.AccountType
@@ -26,7 +28,10 @@ import com.pocketbuddy.android.domain.model.TransactionEntity
 import com.pocketbuddy.android.domain.model.TransactionItemEntity
 import com.pocketbuddy.android.domain.model.TransactionSource
 import com.pocketbuddy.android.domain.model.TransactionType
+import com.pocketbuddy.android.domain.parser.OcrTextLine
 import com.pocketbuddy.android.domain.parser.QuickAddParseResult
+import com.pocketbuddy.android.domain.parser.ReceiptOcrParser
+import com.pocketbuddy.android.domain.parser.ReceiptParseResult
 import com.pocketbuddy.android.domain.parser.VietnameseQuickAddParser
 import com.pocketbuddy.android.services.BackupPreview
 import com.pocketbuddy.android.services.NotificationIngestionReport
@@ -243,6 +248,28 @@ class PocketBuddyViewModel(
     val appLanguage: StateFlow<AppLanguage> = preferences.appLanguage
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppLanguage.VI)
 
+    val smartInsights: StateFlow<SmartInsightsSnapshot> = combine(
+        combine(transactions, _selectedMonth, budgets) { txList, month, budgetList ->
+            Triple(txList, month, budgetList)
+        },
+        combine(baseCurrency, exchangeRatesToVnd, appLanguage) { base, rates, lang ->
+            Triple(base, rates, lang)
+        }
+    ) { (txList, month, budgetList), (base, rates, lang) ->
+        FinanceInsightsEngine.compute(
+            allTransactions = txList,
+            selectedMonth = month,
+            monthBudgets = budgetList,
+            baseCurrency = base,
+            ratesToVnd = rates,
+            lang = lang
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        SmartInsightsSnapshot(null, emptyList(), emptyList(), 0L)
+    )
+
     val themeMode: StateFlow<ThemeMode> = preferences.themeMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.SYSTEM)
 
@@ -342,12 +369,28 @@ class PocketBuddyViewModel(
         }
     }
 
-    fun parseQuickAdd(input: String): QuickAddParseResult {
+    fun parseQuickAdd(
+        input: String,
+        source: TransactionSource = TransactionSource.QUICK_TEXT
+    ): QuickAddParseResult {
         return VietnameseQuickAddParser.parse(
             input = input,
             categories = categories.value,
             accounts = accountsWithBalances.value.map { it.account },
-            learnedRules = keywordRules.value
+            learnedRules = keywordRules.value,
+            history = transactions.value,
+            source = source
+        )
+    }
+
+    fun parseReceiptOcrLines(lines: List<OcrTextLine>): ReceiptParseResult {
+        return ReceiptOcrParser.parse(
+            lines = lines,
+            categories = categories.value,
+            accounts = accountsWithBalances.value.map { it.account },
+            learnedRules = keywordRules.value,
+            history = transactions.value,
+            defaultCurrency = baseCurrency.value
         )
     }
 
@@ -382,7 +425,7 @@ class PocketBuddyViewModel(
                     categoryId = if (parsed.type == TransactionType.TRANSFER) null else parsed.suggestedCategory?.id,
                     note = parsed.note,
                     transactionTimeMillis = parsed.transactionTimeMillis,
-                    source = TransactionSource.QUICK_TEXT
+                    source = parsed.source
                 ),
                 learnKeywordFromNote = true
             )
