@@ -43,6 +43,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.pocketbuddy.android.app.i18n.LocalAppLanguage
+import com.pocketbuddy.android.app.i18n.localizedCategoryName
+import com.pocketbuddy.android.app.i18n.localizedWalletName
+import com.pocketbuddy.android.app.i18n.tr
 import com.pocketbuddy.android.app.theme.LocalFinanceColors
 import com.pocketbuddy.android.components.FrogMood
 import com.pocketbuddy.android.components.PocketCard
@@ -50,6 +54,7 @@ import com.pocketbuddy.android.components.PocketFrogEmptyStateCard
 import com.pocketbuddy.android.components.TransactionRow
 import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
+import com.pocketbuddy.android.domain.LocalizedNames
 import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.AccountEntity
 import com.pocketbuddy.android.domain.model.CategoryEntity
@@ -88,7 +93,8 @@ fun TransactionsScreen(
         if (activeCategory != null) onClearCategoryFilter()
     }
 
-    val filtered = remember(transactions, searchQuery, selectedTypeFilter, selectedAccountFilterId, selectedCategoryFilterId) {
+    val lang = LocalAppLanguage.current
+    val filtered = remember(transactions, searchQuery, selectedTypeFilter, selectedAccountFilterId, selectedCategoryFilterId, lang) {
         val normQuery = FormatUtils.normalizeVietnamese(searchQuery)
         transactions.filter { detail ->
             val tx = detail.transaction
@@ -101,7 +107,9 @@ fun TransactionsScreen(
                 tx.note,
                 tx.merchantName,
                 detail.category?.name,
-                detail.account?.name
+                detail.category?.let { LocalizedNames.categoryName(it.name, lang) },
+                detail.account?.name,
+                detail.account?.let { LocalizedNames.walletName(it.name, lang) }
             ).any { FormatUtils.normalizeVietnamese(it).contains(normQuery) }
             matchesType && matchesAccount && matchesCategory && matchesQuery
         }
@@ -128,7 +136,7 @@ fun TransactionsScreen(
                 onValueChange = { searchQuery = it },
                 placeholder = {
                     Text(
-                        text = "Tìm ghi chú, cửa hàng, danh mục...",
+                        text = tr("Tìm ghi chú, cửa hàng, danh mục...", "Search notes, merchants, categories..."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -145,7 +153,7 @@ fun TransactionsScreen(
                         IconButton(onClick = { searchQuery = "" }) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "Xóa tìm kiếm",
+                                contentDescription = tr("Xóa tìm kiếm", "Clear search"),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -170,7 +178,7 @@ fun TransactionsScreen(
                 if (activeCategory != null) {
                     item(key = "active_cat_filter") {
                         TransactionFilterPill(
-                            label = activeCategory.name,
+                            label = localizedCategoryName(activeCategory.name),
                             selected = true,
                             showClearIcon = true,
                             onClick = onClearCategoryFilter
@@ -179,28 +187,28 @@ fun TransactionsScreen(
                 }
                 item(key = "type_all") {
                     TransactionFilterPill(
-                        label = "Tất cả",
+                        label = tr("Tất cả", "All"),
                         selected = selectedTypeFilter == null,
                         onClick = { selectedTypeFilter = null }
                     )
                 }
                 item(key = "type_expense") {
                     TransactionFilterPill(
-                        label = "Chi tiêu",
+                        label = tr("Chi tiêu", "Expense"),
                         selected = selectedTypeFilter == TransactionType.EXPENSE.name,
                         onClick = { selectedTypeFilter = TransactionType.EXPENSE.name }
                     )
                 }
                 item(key = "type_income") {
                     TransactionFilterPill(
-                        label = "Thu nhập",
+                        label = tr("Thu nhập", "Income"),
                         selected = selectedTypeFilter == TransactionType.INCOME.name,
                         onClick = { selectedTypeFilter = TransactionType.INCOME.name }
                     )
                 }
                 item(key = "type_transfer") {
                     TransactionFilterPill(
-                        label = "Chuyển ví",
+                        label = tr("Chuyển ví", "Transfer"),
                         selected = selectedTypeFilter == TransactionType.TRANSFER.name,
                         onClick = { selectedTypeFilter = TransactionType.TRANSFER.name }
                     )
@@ -216,7 +224,7 @@ fun TransactionsScreen(
                     }
                     items(items = accounts, key = { "acc_filter_${it.id}" }) { acc ->
                         TransactionFilterPill(
-                            label = acc.name,
+                            label = localizedWalletName(acc.name),
                             selected = selectedAccountFilterId == acc.id,
                             onClick = {
                                 selectedAccountFilterId = if (selectedAccountFilterId == acc.id) null else acc.id
@@ -236,16 +244,22 @@ fun TransactionsScreen(
                 ) {
                     Text(
                         text = if (hasActiveFilters) {
-                            "${filtered.size} kết quả"
+                            tr(
+                                "${filtered.size} kết quả",
+                                if (filtered.size == 1) "1 result" else "${filtered.size} results"
+                            )
                         } else {
-                            "${transactions.size} giao dịch"
+                            tr(
+                                "${transactions.size} giao dịch",
+                                if (transactions.size == 1) "1 transaction" else "${transactions.size} transactions"
+                            )
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (hasActiveFilters) {
                         Text(
-                            text = "Xóa bộ lọc",
+                            text = tr("Xóa bộ lọc", "Clear filters"),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
@@ -267,8 +281,11 @@ fun TransactionsScreen(
             ) {
                 if (transactions.isEmpty()) {
                     PocketFrogEmptyStateCard(
-                        title = "Chưa có giao dịch nào",
-                        subtitle = "Thêm khoản chi, thu nhập hoặc chuyển ví đầu tiên.",
+                        title = tr("Chưa có giao dịch nào", "No transactions yet"),
+                        subtitle = tr(
+                            "Thêm khoản chi, thu nhập hoặc chuyển ví đầu tiên.",
+                            "Add your first expense, income, or wallet transfer."
+                        ),
                         mood = FrogMood.DETECTIVE,
                         action = onAddTransaction?.let { addAction ->
                             {
@@ -282,22 +299,25 @@ fun TransactionsScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Thêm giao dịch", fontWeight = FontWeight.SemiBold)
+                                    Text(tr("Thêm giao dịch", "Add transaction"), fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
                     )
                 } else {
                     PocketFrogEmptyStateCard(
-                        title = "Không tìm thấy giao dịch",
-                        subtitle = "Thử đổi từ khóa tìm kiếm hoặc bỏ bớt bộ lọc đang chọn nhé.",
+                        title = tr("Không tìm thấy giao dịch", "No matching transactions"),
+                        subtitle = tr(
+                            "Thử đổi từ khóa tìm kiếm hoặc bỏ bớt bộ lọc đang chọn nhé.",
+                            "Try another keyword or clear some active filters."
+                        ),
                         mood = FrogMood.DETECTIVE,
                         action = {
                             OutlinedButton(
                                 onClick = clearAllFilters,
                                 shape = RoundedCornerShape(14.dp)
                             ) {
-                                Text("Xóa tất cả bộ lọc", fontWeight = FontWeight.SemiBold)
+                                Text(tr("Xóa tất cả bộ lọc", "Clear all filters"), fontWeight = FontWeight.SemiBold)
                             }
                         }
                     )
@@ -327,7 +347,7 @@ fun TransactionsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = FormatUtils.formatDayGroupHeader(date),
+                                text = FormatUtils.formatDayGroupHeader(date, lang = lang),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -335,7 +355,7 @@ fun TransactionsScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (dayIncome > 0L) {
                                     Text(
-                                        text = "Thu +${CurrencyConverter.formatMoney(dayIncome, baseCurrency)}",
+                                        text = tr("Thu", "In") + " +${CurrencyConverter.formatMoney(dayIncome, baseCurrency)}",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = financeColors.income
@@ -343,7 +363,7 @@ fun TransactionsScreen(
                                 }
                                 if (dayExpense > 0L) {
                                     Text(
-                                        text = "Chi -${CurrencyConverter.formatMoney(dayExpense, baseCurrency)}",
+                                        text = tr("Chi", "Out") + " -${CurrencyConverter.formatMoney(dayExpense, baseCurrency)}",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = financeColors.expense
@@ -409,7 +429,7 @@ private fun TransactionFilterPill(
                 if (showClearIcon) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Bỏ lọc",
+                        contentDescription = tr("Bỏ lọc", "Clear filter"),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(14.dp)
                     )

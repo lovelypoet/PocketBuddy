@@ -35,12 +35,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pocketbuddy.android.app.i18n.LocalAppLanguage
+import com.pocketbuddy.android.app.i18n.tr
 import com.pocketbuddy.android.app.theme.PocketCream
 import com.pocketbuddy.android.app.theme.PocketForest
 import com.pocketbuddy.android.app.theme.PocketSage
 import com.pocketbuddy.android.components.DonutSpendingChart
 import com.pocketbuddy.android.components.PocketCard
 import com.pocketbuddy.android.domain.CurrencyConverter
+import com.pocketbuddy.android.domain.FormatUtils
 import com.pocketbuddy.android.domain.model.OverallPeriodMode
 import com.pocketbuddy.android.domain.model.PeriodSummary
 import com.pocketbuddy.android.domain.model.TransactionDetail
@@ -71,8 +74,13 @@ fun OverallScreen(
     modifier: Modifier = Modifier
 ) {
     // Dedicated Overall screen starts with Month Calendar open and collapsible via tapping the Month pill
+    val lang = LocalAppLanguage.current
     var isCalendarExpanded by rememberSaveable { mutableStateOf(true) }
-    val periodUnitLabel = if (periodMode == OverallPeriodMode.WEEK) "tuần" else "tháng"
+    val periodUnitLabel = if (periodMode == OverallPeriodMode.WEEK) tr("tuần", "week") else tr("tháng", "month")
+    val localizedPeriodLabel = when (periodMode) {
+        OverallPeriodMode.MONTH -> FormatUtils.formatYearMonth(selectedMonth, lang)
+        OverallPeriodMode.WEEK -> FormatUtils.formatWeekRange(selectedWeekStart)
+    }
     val totalTxCount = overallSummary.dailyCashflows.values.sumOf { it.transactionCount }
 
     LazyColumn(
@@ -84,7 +92,7 @@ fun OverallScreen(
         item(key = "overall_period_header") {
             OverallPeriodHeader(
                 mode = periodMode,
-                periodLabel = overallSummary.periodLabel,
+                periodLabel = localizedPeriodLabel,
                 isCalendarExpanded = isCalendarExpanded,
                 onModeChange = onPeriodModeChange,
                 onPrevious = onPreviousPeriod,
@@ -111,7 +119,7 @@ fun OverallScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Dòng tiền ròng ($periodUnitLabel)",
+                            text = tr("Dòng tiền ròng ($periodUnitLabel)", "Net cash flow this $periodUnitLabel"),
                             style = MaterialTheme.typography.labelLarge,
                             color = PocketSage.copy(alpha = 0.85f)
                         )
@@ -120,7 +128,10 @@ fun OverallScreen(
                             color = Color.White.copy(alpha = 0.12f)
                         ) {
                             Text(
-                                text = "$totalTxCount giao dịch",
+                                text = tr(
+                                    "$totalTxCount giao dịch",
+                                    if (totalTxCount == 1) "1 transaction" else "$totalTxCount transactions"
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = PocketCream,
@@ -149,13 +160,13 @@ fun OverallScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         OverallFlowPill(
-                            label = "Tổng thu",
+                            label = tr("Tổng thu", "Total income"),
                             amount = "+${CurrencyConverter.formatMoney(overallSummary.totalIncome, baseCurrency)}",
                             isIncome = true,
                             modifier = Modifier.weight(1f)
                         )
                         OverallFlowPill(
-                            label = "Tổng chi",
+                            label = tr("Tổng chi", "Total spent"),
                             amount = "-${CurrencyConverter.formatMoney(overallSummary.totalExpense, baseCurrency)}",
                             isIncome = false,
                             modifier = Modifier.weight(1f)
@@ -229,13 +240,13 @@ fun OverallScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Cơ cấu chi tiêu theo danh mục",
+                        text = tr("Cơ cấu chi tiêu theo danh mục", "Spending by category"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
                     if (overallSummary.categoryBreakdown.isNotEmpty()) {
                         Text(
-                            text = "Chạm để lọc",
+                            text = tr("Chạm để lọc", "Tap to filter"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

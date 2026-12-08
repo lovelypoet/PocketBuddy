@@ -62,6 +62,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import com.pocketbuddy.android.app.i18n.LocalAppLanguage
+import com.pocketbuddy.android.app.i18n.localizedCategoryName
+import com.pocketbuddy.android.app.i18n.tr
 import com.pocketbuddy.android.app.theme.LocalFinanceColors
 import com.pocketbuddy.android.components.CategoryBadge
 import com.pocketbuddy.android.components.CategoryIconGrid
@@ -113,6 +116,7 @@ fun BudgetsScreen(
         )
     }
     val financeColors = LocalFinanceColors.current
+    val lang = LocalAppLanguage.current
 
     val openNewBudgetEditor: () -> Unit = {
         val budgetedCatIds = budgets.map { it.category.id }.toSet()
@@ -141,11 +145,17 @@ fun BudgetsScreen(
             item(key = "budget_empty") {
                 PocketFrogEmptyStateCard(
                     title = if (pacing.isCurrentMonth) {
-                        "Chưa có ngân sách tháng này"
+                        tr("Chưa có ngân sách tháng này", "No budgets this month")
                     } else {
-                        "Chưa có ngân sách ${FormatUtils.formatYearMonth(selectedMonth)}"
+                        tr(
+                            "Chưa có ngân sách ${FormatUtils.formatYearMonth(selectedMonth, lang)}",
+                            "No budgets for ${FormatUtils.formatYearMonth(selectedMonth, lang)}"
+                        )
                     },
-                    subtitle = "Đặt hạn mức theo danh mục để theo dõi chi tiêu mỗi ngày.",
+                    subtitle = tr(
+                        "Đặt hạn mức theo danh mục để theo dõi chi tiêu mỗi ngày.",
+                        "Set category limits to stay on track with your daily spending."
+                    ),
                     mood = FrogMood.DETECTIVE,
                     action = {
                         Button(
@@ -158,7 +168,7 @@ fun BudgetsScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Tạo ngân sách", fontWeight = FontWeight.SemiBold)
+                            Text(tr("Tạo ngân sách", "Create budget"), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 )
@@ -172,9 +182,9 @@ fun BudgetsScreen(
                     else -> FrogMood.HAPPY
                 }
                 val (statusLabel, barColor, badgeBg) = when (pacing.state) {
-                    BudgetPacingState.OVER_BUDGET -> Triple("Vượt ngân sách", financeColors.expense, financeColors.expenseContainer)
-                    BudgetPacingState.FAST_PACE -> Triple("Nhanh hơn tiến độ", financeColors.warning, financeColors.warningContainer)
-                    else -> Triple("Đúng tiến độ", financeColors.income, MaterialTheme.colorScheme.surface)
+                    BudgetPacingState.OVER_BUDGET -> Triple(tr("Vượt ngân sách", "Over budget"), financeColors.expense, financeColors.expenseContainer)
+                    BudgetPacingState.FAST_PACE -> Triple(tr("Nhanh hơn tiến độ", "Ahead of pace"), financeColors.warning, financeColors.warningContainer)
+                    else -> Triple(tr("Đúng tiến độ", "On track"), financeColors.income, MaterialTheme.colorScheme.surface)
                 }
 
                 // Harmonized Sage Hero Card matching AccountsScreen 9.1/10 visual system
@@ -201,7 +211,11 @@ fun BudgetsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = if (pacing.remaining >= 0L) "Còn lại trong ngân sách" else "Đã vượt ngân sách",
+                                        text = if (pacing.remaining >= 0L) {
+                                            tr("Còn lại trong ngân sách", "Budget remaining")
+                                        } else {
+                                            tr("Đã vượt ngân sách", "Over total budget")
+                                        },
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
@@ -226,7 +240,7 @@ fun BudgetsScreen(
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Thêm", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                Text(tr("Thêm", "Add"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                             }
                         }
 
@@ -250,7 +264,10 @@ fun BudgetsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Đã chi ${CurrencyConverter.formatMoney(totalSpent, baseCurrency)} / ${CurrencyConverter.formatMoney(totalLimit, baseCurrency)}",
+                                text = tr(
+                                    "Đã chi ${CurrencyConverter.formatMoney(totalSpent, baseCurrency)} / ${CurrencyConverter.formatMoney(totalLimit, baseCurrency)}",
+                                    "Spent ${CurrencyConverter.formatMoney(totalSpent, baseCurrency)} / ${CurrencyConverter.formatMoney(totalLimit, baseCurrency)}"
+                                ),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
                                 maxLines = 1,
@@ -293,16 +310,22 @@ fun BudgetsScreen(
                                         color = MaterialTheme.colorScheme.primary
                                     ) {}
                                     Text(
-                                        text = "Đã dùng ${(pacing.spentRatio * 100f).roundToInt()}% · qua ${(pacing.timeElapsedRatio * 100f).roundToInt()}% tháng",
+                                        text = tr(
+                                            "Đã dùng ${(pacing.spentRatio * 100f).roundToInt()}% · qua ${(pacing.timeElapsedRatio * 100f).roundToInt()}% tháng",
+                                            "${(pacing.spentRatio * 100f).roundToInt()}% used · ${(pacing.timeElapsedRatio * 100f).roundToInt()}% of month"
+                                        ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
                                     )
                                 }
                                 Text(
                                     text = if (pacing.safeDailyAllowance > 0L) {
-                                        "Có thể chi ~${CurrencyConverter.formatMoney(pacing.safeDailyAllowance, baseCurrency)}/ngày"
+                                        tr(
+                                            "Có thể chi ~${CurrencyConverter.formatMoney(pacing.safeDailyAllowance, baseCurrency)}/ngày",
+                                            "~${CurrencyConverter.formatMoney(pacing.safeDailyAllowance, baseCurrency)}/day available"
+                                        )
                                     } else {
-                                        "Đã hết hạn mức"
+                                        tr("Đã hết hạn mức", "Limit reached")
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
@@ -327,13 +350,13 @@ fun BudgetsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Theo danh mục (${budgets.size})",
+                        text = tr("Theo danh mục (${budgets.size})", "By category (${budgets.size})"),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "Chạm thẻ để sửa",
+                        text = tr("Chạm thẻ để sửa", "Tap card to edit"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -342,9 +365,9 @@ fun BudgetsScreen(
 
             items(items = budgets, key = { "budget_${it.budget.id}" }) { progress ->
                 val (barColor, statusChipText, statusChipBg) = when {
-                    progress.isOverBudget -> Triple(financeColors.expense, "Vượt mức", financeColors.expenseContainer)
-                    progress.isWarning -> Triple(financeColors.warning, "Sắp chạm", financeColors.warningContainer)
-                    else -> Triple(financeColors.income, "Trong hạn mức", financeColors.incomeContainer)
+                    progress.isOverBudget -> Triple(financeColors.expense, tr("Vượt mức", "Over limit"), financeColors.expenseContainer)
+                    progress.isWarning -> Triple(financeColors.warning, tr("Sắp chạm", "Near limit"), financeColors.warningContainer)
+                    else -> Triple(financeColors.income, tr("Trong hạn mức", "On budget"), financeColors.incomeContainer)
                 }
                 val catDailyAllowance = if (pacing.isCurrentMonth && progress.remainingAmount > 0L && pacing.remainingDays > 0) {
                     progress.remainingAmount / pacing.remainingDays
@@ -370,7 +393,7 @@ fun BudgetsScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = progress.category.name,
+                                text = localizedCategoryName(progress.category.name),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -424,9 +447,15 @@ fun BudgetsScreen(
                     ) {
                         Text(
                             text = if (progress.isOverBudget) {
-                                "Vượt ${CurrencyConverter.formatMoney(-progress.remainingAmount, baseCurrency)}"
+                                tr(
+                                    "Vượt ${CurrencyConverter.formatMoney(-progress.remainingAmount, baseCurrency)}",
+                                    "Over by ${CurrencyConverter.formatMoney(-progress.remainingAmount, baseCurrency)}"
+                                )
                             } else {
-                                "Còn lại ${CurrencyConverter.formatMoney(progress.remainingAmount, baseCurrency)}"
+                                tr(
+                                    "Còn lại ${CurrencyConverter.formatMoney(progress.remainingAmount, baseCurrency)}",
+                                    "${CurrencyConverter.formatMoney(progress.remainingAmount, baseCurrency)} left"
+                                )
                             },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
@@ -434,7 +463,10 @@ fun BudgetsScreen(
                         )
                         if (catDailyAllowance > 0L) {
                             Text(
-                                text = "~${CurrencyConverter.formatMoney(catDailyAllowance, baseCurrency)}/ngày",
+                                text = tr(
+                                    "~${CurrencyConverter.formatMoney(catDailyAllowance, baseCurrency)}/ngày",
+                                    "~${CurrencyConverter.formatMoney(catDailyAllowance, baseCurrency)}/day"
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -484,9 +516,12 @@ private fun BudgetPacingBar(
     val clampedSpent = spentRatio.coerceIn(0f, 1f)
     val spentPct = (spentRatio * 100f).roundToInt()
     val a11yState = if (timeElapsedRatio != null) {
-        "Đã chi $spentPct% hạn mức, đã qua ${(timeElapsedRatio * 100f).roundToInt()}% thời gian tháng"
+        tr(
+            "Đã chi $spentPct% hạn mức, đã qua ${(timeElapsedRatio * 100f).roundToInt()}% thời gian tháng",
+            "$spentPct% of budget used, ${(timeElapsedRatio * 100f).roundToInt()}% of month elapsed"
+        )
     } else {
-        "Đã chi $spentPct% hạn mức"
+        tr("Đã chi $spentPct% hạn mức", "$spentPct% of budget used")
     }
     Canvas(
         modifier = modifier
@@ -542,6 +577,7 @@ private fun BudgetEditorSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scrollState = rememberScrollState()
     val currInfo = SupportedCurrencies.of(baseCurrency)
+    val lang = LocalAppLanguage.current
 
     var selectedCategoryId by remember { mutableLongStateOf(initialCategoryId) }
     var limitText by remember { mutableStateOf(initialLimitText) }
@@ -552,9 +588,14 @@ private fun BudgetEditorSheet(
     val dailyEquivalent = if (parsedLimit > 0L) parsedLimit / daysInMonth else 0L
     val canSave = selectedCategoryId > 0L && parsedLimit > 0L
 
-    val quickPresets = remember(baseCurrency) {
+    val quickPresets = remember(baseCurrency, lang) {
         when (baseCurrency.uppercase()) {
-            "VND" -> listOf(500_000L to "500k", 1_000_000L to "1tr", 2_000_000L to "2tr", 5_000_000L to "5tr")
+            "VND" -> listOf(
+                500_000L to "500k",
+                1_000_000L to lang.tr("1tr", "1M"),
+                2_000_000L to lang.tr("2tr", "2M"),
+                5_000_000L to lang.tr("5tr", "5M")
+            )
             "JPY" -> listOf(10_000L to "¥10k", 20_000L to "¥20k", 50_000L to "¥50k", 100_000L to "¥100k")
             else -> listOf(
                 5_000L to "${currInfo.symbol}50",
@@ -589,13 +630,13 @@ private fun BudgetEditorSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (existingBudgetId == null) "Tạo ngân sách danh mục" else "Sửa ngân sách",
+                        text = if (existingBudgetId == null) tr("Tạo ngân sách danh mục", "Create category budget") else tr("Sửa ngân sách", "Edit budget"),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = FormatUtils.formatYearMonth(selectedMonth),
+                        text = FormatUtils.formatYearMonth(selectedMonth, lang),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -605,7 +646,7 @@ private fun BudgetEditorSheet(
                         IconButton(onClick = { showDeleteConfirm = true }) {
                             Icon(
                                 imageVector = Icons.Rounded.Delete,
-                                contentDescription = "Xóa ngân sách",
+                                contentDescription = tr("Xóa ngân sách", "Delete budget"),
                                 tint = MaterialTheme.colorScheme.error
                             )
                         }
@@ -613,7 +654,7 @@ private fun BudgetEditorSheet(
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Đóng",
+                            contentDescription = tr("Đóng", "Close"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -635,7 +676,7 @@ private fun BudgetEditorSheet(
                 // 1. Limit amount with LargeBalanceInputField + Quick Presets
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Hạn mức cho danh mục",
+                        text = tr("Hạn mức cho danh mục", "Monthly limit"),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -645,9 +686,15 @@ private fun BudgetEditorSheet(
                         currencyCode = baseCurrency,
                         placeholder = if (currInfo.decimalDigits > 0) "300" else "3.000.000",
                         helperText = if (dailyEquivalent > 0L) {
-                            "Tương đương ~${CurrencyConverter.formatMoney(dailyEquivalent, baseCurrency)}/ngày trong $daysInMonth ngày"
+                            tr(
+                                "Tương đương ~${CurrencyConverter.formatMoney(dailyEquivalent, baseCurrency)}/ngày trong $daysInMonth ngày",
+                                "About ~${CurrencyConverter.formatMoney(dailyEquivalent, baseCurrency)}/day across $daysInMonth days"
+                            )
                         } else {
-                            "Nhập tổng số tiền tối đa bạn muốn chi trong tháng."
+                            tr(
+                                "Nhập tổng số tiền tối đa bạn muốn chi trong tháng.",
+                                "Enter the maximum amount you want to spend this month."
+                            )
                         }
                     )
 
@@ -697,7 +744,7 @@ private fun BudgetEditorSheet(
                 // 2. 3-Column Visual Category Grid (reusing exact TransactionFormComponents grid!)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Chọn danh mục",
+                        text = tr("Chọn danh mục", "Select category"),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -721,7 +768,9 @@ private fun BudgetEditorSheet(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
-                val selectedCatName = expenseCategories.firstOrNull { it.id == selectedCategoryId }?.name
+                val selectedCatName = expenseCategories.firstOrNull { it.id == selectedCategoryId }?.let {
+                    localizedCategoryName(it.name)
+                }
                 Button(
                     onClick = {
                         if (canSave) onSave(selectedCategoryId, parsedLimit)
@@ -741,9 +790,9 @@ private fun BudgetEditorSheet(
                 ) {
                     Text(
                         text = when {
-                            existingBudgetId != null -> "Cập nhật ngân sách"
-                            !selectedCatName.isNullOrBlank() -> "Lưu ngân sách $selectedCatName"
-                            else -> "Lưu hạn mức"
+                            existingBudgetId != null -> tr("Cập nhật ngân sách", "Update budget")
+                            !selectedCatName.isNullOrBlank() -> tr("Lưu ngân sách $selectedCatName", "Save $selectedCatName budget")
+                            else -> tr("Lưu hạn mức", "Save budget")
                         },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
@@ -758,8 +807,15 @@ private fun BudgetEditorSheet(
     if (showDeleteConfirm && onDelete != null) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Xóa ngân sách này?") },
-            text = { Text("Hạn mức tháng của danh mục này sẽ được gỡ bỏ. Các giao dịch đã ghi vẫn được giữ nguyên.") },
+            title = { Text(tr("Xóa ngân sách này?", "Delete this budget?")) },
+            text = {
+                Text(
+                    tr(
+                        "Hạn mức tháng của danh mục này sẽ được gỡ bỏ. Các giao dịch đã ghi vẫn được giữ nguyên.",
+                        "This category's monthly limit will be removed. Your recorded transactions will not be affected."
+                    )
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -767,12 +823,12 @@ private fun BudgetEditorSheet(
                         onDelete()
                     }
                 ) {
-                    Text("Xóa", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                    Text(tr("Xóa", "Delete"), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("Hủy")
+                    Text(tr("Hủy", "Cancel"))
                 }
             }
         )

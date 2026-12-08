@@ -45,6 +45,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pocketbuddy.android.app.i18n.localizedCategoryName
+import com.pocketbuddy.android.app.i18n.localizedLabel
+import com.pocketbuddy.android.app.i18n.localizedWalletName
+import com.pocketbuddy.android.app.i18n.tr
 import com.pocketbuddy.android.domain.CalcKey
 import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.AccountEntity
@@ -196,7 +200,7 @@ fun FinancialCalculatorKeypad(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
-                            text = if (hasOperator) "=" else "Xong",
+                            text = if (hasOperator) "=" else tr("Xong", "Done"),
                             fontSize = if (hasOperator) 24.sp else 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimary,
@@ -267,7 +271,7 @@ private fun CalcBackspaceButton(
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.Backspace,
-                contentDescription = "Xóa lùi",
+                contentDescription = tr("Xóa lùi", "Backspace"),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
@@ -285,9 +289,10 @@ fun AccountDropdownSelector(
     accounts: List<AccountEntity>,
     selectedAccountId: Long,
     onSelectAccount: (Long) -> Unit,
-    placeholder: String = "Chọn ví",
+    placeholder: String? = null,
     modifier: Modifier = Modifier
 ) {
+    val resolvedPlaceholder = placeholder ?: tr("Chọn ví", "Select wallet")
     var expanded by remember { mutableStateOf(false) }
     val selected = accounts.firstOrNull { it.id == selectedAccountId }
 
@@ -316,12 +321,14 @@ fun AccountDropdownSelector(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (selected != null) {
-                    val showTypeSubtitle = !selected.name.trim().equals(selected.type.displayNameVi.trim(), ignoreCase = true)
+                    val walletLabel = localizedWalletName(selected.name)
+                    val typeLabel = selected.type.localizedLabel()
+                    val showTypeSubtitle = !walletLabel.trim().equals(typeLabel.trim(), ignoreCase = true)
                     CategoryBadge(iconKey = selected.iconKey, colorHex = selected.colorHex, size = 32.dp)
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = selected.name,
+                            text = walletLabel,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -329,7 +336,7 @@ fun AccountDropdownSelector(
                         )
                         if (showTypeSubtitle) {
                             Text(
-                                text = selected.type.displayNameVi,
+                                text = typeLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -349,7 +356,7 @@ fun AccountDropdownSelector(
                     }
                 } else {
                     Text(
-                        text = placeholder,
+                        text = resolvedPlaceholder,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
@@ -371,7 +378,9 @@ fun AccountDropdownSelector(
         ) {
             accounts.forEach { acc ->
                 val isSelected = acc.id == selectedAccountId
-                val showTypeSubtitle = !acc.name.trim().equals(acc.type.displayNameVi.trim(), ignoreCase = true)
+                val accLabel = localizedWalletName(acc.name)
+                val accTypeLabel = acc.type.localizedLabel()
+                val showTypeSubtitle = !accLabel.trim().equals(accTypeLabel.trim(), ignoreCase = true)
                 DropdownMenuItem(
                     text = {
                         Row(
@@ -382,13 +391,13 @@ fun AccountDropdownSelector(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = acc.name,
+                                    text = accLabel,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                 )
                                 if (showTypeSubtitle) {
                                     Text(
-                                        text = acc.type.displayNameVi,
+                                        text = accTypeLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -437,7 +446,7 @@ fun TransferWalletPairCard(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = "Từ ví",
+                text = tr("Từ ví", "From wallet"),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -447,7 +456,7 @@ fun TransferWalletPairCard(
                 accounts = accounts,
                 selectedAccountId = fromAccountId,
                 onSelectAccount = onSelectFrom,
-                placeholder = "Chọn ví nguồn"
+                placeholder = tr("Chọn ví nguồn", "Select source wallet")
             )
 
             Row(
@@ -458,17 +467,18 @@ fun TransferWalletPairCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Đến ví",
+                    text = tr("Đến ví", "To wallet"),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 if (accounts.size >= 2) {
+                    val swapCd = tr("Đổi ví nguồn và ví nhận", "Swap source and destination wallets")
                     Surface(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
                             .clickable(onClick = onSwap)
-                            .semantics { contentDescription = "Đổi ví nguồn và ví nhận" },
+                            .semantics { contentDescription = swapCd },
                         shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
@@ -485,7 +495,7 @@ fun TransferWalletPairCard(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "Đảo chiều",
+                                text = tr("Đảo chiều", "Swap"),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -496,7 +506,10 @@ fun TransferWalletPairCard(
             }
             if (accounts.size < 2) {
                 Text(
-                    text = "Bạn cần tạo ít nhất 2 ví trong mục Ví để thực hiện chuyển ví.",
+                    text = tr(
+                        "Bạn cần tạo ít nhất 2 ví trong mục Ví để thực hiện chuyển ví.",
+                        "Create at least 2 wallets in the Wallets tab to make a transfer."
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
@@ -505,7 +518,7 @@ fun TransferWalletPairCard(
                     accounts = accounts.filter { it.id != fromAccountId },
                     selectedAccountId = toAccountId,
                     onSelectAccount = onSelectTo,
-                    placeholder = "Chọn ví đích"
+                    placeholder = tr("Chọn ví đích", "Select destination wallet")
                 )
             }
         }
@@ -563,7 +576,7 @@ fun CategoryIconGrid(
                             if (selected) {
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = "Đã chọn",
+                                    contentDescription = tr("Đã chọn", "Selected"),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
@@ -585,7 +598,7 @@ fun CategoryIconGrid(
                                     size = 28.dp
                                 )
                                 Text(
-                                    text = cat.name,
+                                    text = localizedCategoryName(cat.name),
                                     fontSize = 11.5.sp,
                                     lineHeight = 14.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,

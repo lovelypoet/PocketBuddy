@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pocketbuddy.android.app.i18n.tr
 import com.pocketbuddy.android.app.theme.PocketForest
 import com.pocketbuddy.android.app.theme.PocketSage
 import kotlinx.coroutines.delay
@@ -178,7 +179,10 @@ fun PocketBuddySplashOverlay(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Kiểm soát dòng tiền theo cách của bạn",
+                        text = tr(
+                            "Kiểm soát dòng tiền theo cách của bạn",
+                            "Track your money, effortlessly"
+                        ),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         color = PocketSage.copy(alpha = 0.9f)

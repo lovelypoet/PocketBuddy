@@ -70,6 +70,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.pocketbuddy.android.app.i18n.localizedCategoryName
+import com.pocketbuddy.android.app.i18n.tr
 import com.pocketbuddy.android.app.theme.LocalFinanceColors
 import com.pocketbuddy.android.components.AccountDropdownSelector
 import com.pocketbuddy.android.components.CategoryBadge
@@ -166,18 +168,24 @@ fun BankInboxScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (permissionGranted) {
-                                "Đã bật quyền đọc thông báo ngân hàng"
+                                tr("Đã bật quyền đọc thông báo ngân hàng", "Bank notification access enabled")
                             } else {
-                                "Chưa cấp quyền đọc thông báo"
+                                tr("Chưa cấp quyền đọc thông báo", "Notification access not granted")
                             },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = if (permissionGranted) {
-                                "Chỉ đọc thông báo trên máy (không đăng nhập ngân hàng). Hỗ trợ 14 mẫu VN & quốc tế."
+                                tr(
+                                    "Chỉ đọc thông báo trên máy (không đăng nhập ngân hàng). Hỗ trợ 14 mẫu VN & quốc tế.",
+                                    "On-device alert parsing only (no bank login). Supports 14 VN & international templates."
+                                )
                             } else {
-                                "Tùy chọn: chỉ đọc nội dung thông báo trên máy để gợi ý vào Hộp thư (KHÔNG đăng nhập ngân hàng)."
+                                tr(
+                                    "Tùy chọn: chỉ đọc nội dung thông báo trên máy để gợi ý vào Hộp thư (KHÔNG đăng nhập ngân hàng).",
+                                    "Optional: reads notification text locally to draft entries in Inbox (NO bank login)."
+                                )
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -196,7 +204,11 @@ fun BankInboxScreen(
                         .height(46.dp)
                 ) {
                     Text(
-                        text = if (permissionGranted) "Mở cài đặt quyền thông báo" else "Cấp quyền đọc thông báo",
+                        text = if (permissionGranted) {
+                            tr("Mở cài đặt quyền thông báo", "Notification access settings")
+                        } else {
+                            tr("Cấp quyền đọc thông báo", "Grant notification access")
+                        },
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -213,7 +225,7 @@ fun BankInboxScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Chờ duyệt (${pendingNotifications.size})",
+                    text = tr("Chờ duyệt (${pendingNotifications.size})", "Pending (${pendingNotifications.size})"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -221,12 +233,15 @@ fun BankInboxScreen(
                     TextButton(onClick = { showSimulator = true }) {
                         Icon(Icons.Rounded.Science, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Thử mẫu")
+                        Text(tr("Thử mẫu", "Try sample"))
                     }
                     TextButton(onClick = { showDebugLogs = !showDebugLogs }) {
                         Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (showDebugLogs) "Ẩn log" else "Log (${debugLogs.size})")
+                        Text(
+                            if (showDebugLogs) tr("Ẩn log", "Hide log")
+                            else tr("Log (${debugLogs.size})", "Log (${debugLogs.size})")
+                        )
                     }
                 }
             }
@@ -235,8 +250,11 @@ fun BankInboxScreen(
         if (pendingNotifications.isEmpty()) {
             item(key = "inbox_empty") {
                 PocketFrogEmptyStateCard(
-                    title = "Hộp thư ngân hàng đang trống",
-                    subtitle = "Khi có biến động số dư từ ngân hàng/ví (đã chặn OTP & quảng cáo), giao dịch sẽ hiện ở đây chờ bạn duyệt 1 chạm.",
+                    title = tr("Hộp thư ngân hàng đang trống", "Your Bank Inbox is clear"),
+                    subtitle = tr(
+                        "Khi có biến động số dư từ ngân hàng/ví (đã chặn OTP & quảng cáo), giao dịch sẽ hiện ở đây chờ bạn duyệt 1 chạm.",
+                        "Incoming bank & e-wallet balance alerts (with OTPs and promos filtered out) will wait here for 1-tap approval."
+                    ),
                     mood = FrogMood.DETECTIVE,
                     action = {
                         OutlinedButton(
@@ -245,7 +263,7 @@ fun BankInboxScreen(
                         ) {
                             Icon(Icons.Rounded.Science, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Giả lập thông báo ngân hàng", fontWeight = FontWeight.SemiBold)
+                            Text(tr("Giả lập thông báo ngân hàng", "Simulate a bank alert"), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 )
@@ -271,13 +289,13 @@ fun BankInboxScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Nhật ký xử lý thông báo gần nhất",
+                        text = tr("Nhật ký xử lý thông báo gần nhất", "Recent notification parser log"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
                     if (debugLogs.isNotEmpty()) {
                         IconButton(onClick = onClearDebugLogs) {
-                            Icon(Icons.Rounded.DeleteSweep, contentDescription = "Xóa nhật ký")
+                            Icon(Icons.Rounded.DeleteSweep, contentDescription = tr("Xóa nhật ký", "Clear logs"))
                         }
                     }
                 }
@@ -287,7 +305,7 @@ fun BankInboxScreen(
                 item(key = "debug_log_empty") {
                     PocketCard {
                         Text(
-                            text = "Chưa có log thông báo nào được ghi lại.",
+                            text = tr("Chưa có log thông báo nào được ghi lại.", "No notification logs recorded yet."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -366,8 +384,9 @@ private fun PendingNotificationCard(
         )
     }
     var expandCategories by remember(pending.id) { mutableStateOf(false) }
+    val defaultNote = tr("Giao dịch ${pending.bankName}", "${pending.bankName} transaction")
     var noteText by remember(pending.id) {
-        mutableStateOf(pending.parsedMerchant ?: "Giao dịch ${pending.bankName}")
+        mutableStateOf(pending.parsedMerchant ?: defaultNote)
     }
 
     val selectedCategory = typedCategories.firstOrNull { it.id == selectedCategoryId } ?: typedCategories.firstOrNull()
@@ -390,7 +409,10 @@ private fun PendingNotificationCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "${pending.bankName} · Nhận lúc ${FormatUtils.formatDateTime(pending.receivedAtMillis)}",
+                    text = tr(
+                        "${pending.bankName} · Nhận lúc ${FormatUtils.formatDateTime(pending.receivedAtMillis)}",
+                        "${pending.bankName} · Received ${FormatUtils.formatDateTime(pending.receivedAtMillis)}"
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -428,9 +450,9 @@ private fun PendingNotificationCard(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             val opts = listOf(
-                TransactionType.EXPENSE to "Chi tiêu",
-                TransactionType.INCOME to "Thu nhập",
-                TransactionType.TRANSFER to "Chuyển ví"
+                TransactionType.EXPENSE to tr("Chi tiêu", "Expense"),
+                TransactionType.INCOME to tr("Thu nhập", "Income"),
+                TransactionType.TRANSFER to tr("Chuyển ví", "Transfer")
             )
             Row(
                 modifier = Modifier
@@ -481,7 +503,7 @@ private fun PendingNotificationCard(
         OutlinedTextField(
             value = noteText,
             onValueChange = { noteText = it },
-            label = { Text("Mô tả giao dịch") },
+            label = { Text(tr("Mô tả giao dịch", "Description")) },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
@@ -516,7 +538,7 @@ private fun PendingNotificationCard(
             )
         } else {
             Text(
-                text = "Ví áp dụng",
+                text = tr("Ví áp dụng", "Wallet"),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -531,7 +553,10 @@ private fun PendingNotificationCard(
             if (chosenAcc != null && chosenAcc.linkedPackageName != pending.packageName) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Kiểm tra lại ví trước khi duyệt (chưa gắn tự động với ${pending.bankName}).",
+                    text = tr(
+                        "Kiểm tra lại ví trước khi duyệt (chưa gắn tự động với ${pending.bankName}).",
+                        "Double-check the wallet before approving (not yet linked to ${pending.bankName})."
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -539,7 +564,7 @@ private fun PendingNotificationCard(
 
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "Danh mục gợi ý",
+                text = tr("Danh mục gợi ý", "Suggested category"),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -572,7 +597,7 @@ private fun PendingNotificationCard(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = selectedCategory.name,
+                            text = localizedCategoryName(selectedCategory.name),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -581,7 +606,7 @@ private fun PendingNotificationCard(
                         )
                     } else {
                         Text(
-                            text = "Chọn danh mục",
+                            text = tr("Chọn danh mục", "Select category"),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
@@ -589,7 +614,7 @@ private fun PendingNotificationCard(
                     }
                     Icon(
                         imageVector = if (expandCategories) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = "Đổi danh mục",
+                        contentDescription = tr("Đổi danh mục", "Change category"),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -622,7 +647,7 @@ private fun PendingNotificationCard(
                     .weight(1f)
                     .height(46.dp)
             ) {
-                Text("Bỏ qua", fontWeight = FontWeight.SemiBold)
+                Text(tr("Bỏ qua", "Skip"), fontWeight = FontWeight.SemiBold)
             }
             Button(
                 onClick = {
@@ -643,7 +668,7 @@ private fun PendingNotificationCard(
             ) {
                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(17.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Duyệt & Lưu", fontWeight = FontWeight.Bold)
+                Text(tr("Duyệt & Lưu", "Approve & Save"), fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -685,18 +710,21 @@ private fun NotificationSimulatorSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Giả lập thông báo ngân hàng",
+                        text = tr("Giả lập thông báo ngân hàng", "Bank alert simulator"),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Kiểm tra bộ phân tích 14 ngân hàng & ví điện tử · chặn OTP/quảng cáo",
+                        text = tr(
+                            "Kiểm tra bộ phân tích 14 ngân hàng & ví điện tử · chặn OTP/quảng cáo",
+                            "Test parser across 14 banks & e-wallets · blocks OTPs & promos"
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Đóng")
+                    Icon(Icons.Rounded.Close, contentDescription = tr("Đóng", "Close"))
                 }
             }
 
@@ -750,7 +778,7 @@ private fun NotificationSimulatorSheet(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Thử tin quảng cáo", style = MaterialTheme.typography.labelMedium)
+                        Text(tr("Thử tin quảng cáo", "Test promo"), style = MaterialTheme.typography.labelMedium)
                     }
                     OutlinedButton(
                         onClick = {
@@ -760,14 +788,14 @@ private fun NotificationSimulatorSheet(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Thử tin OTP", style = MaterialTheme.typography.labelMedium)
+                        Text(tr("Thử tin OTP", "Test OTP"), style = MaterialTheme.typography.labelMedium)
                     }
                 }
 
                 OutlinedTextField(
                     value = titleText,
                     onValueChange = { titleText = it },
-                    label = { Text("Tiêu đề thông báo") },
+                    label = { Text(tr("Tiêu đề thông báo", "Notification title")) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -781,7 +809,7 @@ private fun NotificationSimulatorSheet(
                 OutlinedTextField(
                     value = bodyText,
                     onValueChange = { bodyText = it },
-                    label = { Text("Nội dung thông báo") },
+                    label = { Text(tr("Nội dung thông báo", "Notification body")) },
                     minLines = 3,
                     maxLines = 5,
                     shape = RoundedCornerShape(14.dp),
@@ -815,7 +843,7 @@ private fun NotificationSimulatorSheet(
                         .height(52.dp)
                 ) {
                     Text(
-                        text = "Chạy phân tích",
+                        text = tr("Chạy phân tích", "Run parser"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )

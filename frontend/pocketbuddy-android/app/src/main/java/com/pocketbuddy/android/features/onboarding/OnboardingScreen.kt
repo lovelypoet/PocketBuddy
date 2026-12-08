@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
@@ -78,6 +79,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.pocketbuddy.android.app.i18n.localizedLabel
+import com.pocketbuddy.android.app.i18n.localizedWalletName
+import com.pocketbuddy.android.app.i18n.tr
 import com.pocketbuddy.android.app.theme.LocalFinanceColors
 import com.pocketbuddy.android.components.CategoryBadge
 import com.pocketbuddy.android.components.CurrencyDropdownField
@@ -87,7 +91,9 @@ import com.pocketbuddy.android.components.LargeBalanceInputField
 import com.pocketbuddy.android.components.PocketCard
 import com.pocketbuddy.android.components.PocketFrogMascot
 import com.pocketbuddy.android.components.WalletTypeGrid2x2
+import com.pocketbuddy.android.domain.AppLanguage
 import com.pocketbuddy.android.domain.CurrencyConverter
+import com.pocketbuddy.android.domain.LocalizedNames
 import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.AccountEntity
 import com.pocketbuddy.android.domain.model.AccountType
@@ -105,53 +111,62 @@ private data class DraftOnboardingWallet(
 
 private data class FinancialGoalOption(
     val id: String,
-    val title: String,
-    val subtitle: String,
+    val titleVi: String,
+    val titleEn: String,
+    val subtitleVi: String,
+    val subtitleEn: String,
     val icon: ImageVector
 )
 
 private val financialGoalOptions = listOf(
     FinancialGoalOption(
         id = "TRACK_EXPENSES",
-        title = "Theo dõi chi tiêu hằng ngày",
-        subtitle = "Biết rõ mỗi ngày tiền của bạn đi đâu",
+        titleVi = "Theo dõi chi tiêu hằng ngày",
+        titleEn = "Track daily spending",
+        subtitleVi = "Biết rõ mỗi ngày tiền của bạn đi đâu",
+        subtitleEn = "Know clearly where your money goes each day",
         icon = Icons.Rounded.AutoGraph
     ),
     FinancialGoalOption(
         id = "MANAGE_BUDGET",
-        title = "Kiểm soát ngân sách tháng",
-        subtitle = "Nhận nhắc nhở nhẹ nhàng trước khi vượt hạn mức",
+        titleVi = "Kiểm soát ngân sách tháng",
+        titleEn = "Stay on monthly budgets",
+        subtitleVi = "Nhận nhắc nhở nhẹ nhàng trước khi vượt hạn mức",
+        subtitleEn = "Gentle pacing alerts before you overspend",
         icon = Icons.Rounded.PieChart
     ),
     FinancialGoalOption(
         id = "SAVE_MORE",
-        title = "Tiết kiệm nhiều hơn",
-        subtitle = "Tích lũy từng bước nhỏ cho mục tiêu lớn",
+        titleVi = "Tiết kiệm nhiều hơn",
+        titleEn = "Save more consistently",
+        subtitleVi = "Tích lũy từng bước nhỏ cho mục tiêu lớn",
+        subtitleEn = "Build steady savings one small step at a time",
         icon = Icons.Rounded.Savings
     ),
     FinancialGoalOption(
         id = "MULTI_WALLET",
-        title = "Quản lý đa ví & đa tiền tệ",
-        subtitle = "Tiền mặt, SHB, MB (VND) và BNP Paribas (EUR) chung một nơi",
+        titleVi = "Quản lý đa ví & đa tiền tệ",
+        titleEn = "Manage multi-currency wallets",
+        subtitleVi = "Tiền mặt, SHB, MB (VND) và BNP Paribas (EUR) chung một nơi",
+        subtitleEn = "Cash, local banks (VND) and EUR/USD cards in one place",
         icon = Icons.Rounded.AccountBalanceWallet
     ),
     FinancialGoalOption(
         id = "BUILD_HABITS",
-        title = "Xây thói quen tài chính tốt",
-        subtitle = "Ghi chép nhẹ nhàng chỉ 5 giây mỗi ngày",
+        titleVi = "Xây thói quen tài chính tốt",
+        titleEn = "Build healthy money habits",
+        subtitleVi = "Ghi chép nhẹ nhàng chỉ 5 giây mỗi ngày",
+        subtitleEn = "Stress-free 5-second logging every day",
         icon = Icons.AutoMirrored.Rounded.TrendingUp
     )
 )
 
-private val quickCycleDays = listOf(
-    1 to "Ngày 1",
-    5 to "Ngày 5",
-    15 to "Ngày 15",
-    25 to "Ngày 25"
-)
+private val quickCycleDays = listOf(1, 5, 15, 25)
 
 @Composable
 fun OnboardingScreen(
+    appLanguage: AppLanguage,
+    onLanguageChange: (AppLanguage) -> Unit,
     initialBaseCurrency: String,
     initialUserName: String = "",
     initialGoals: Set<String> = emptySet(),
@@ -217,7 +232,7 @@ fun OnboardingScreen(
     fun finishOnboarding(openFirstTx: Boolean) {
         val accounts = draftWallets.map { w ->
             AccountEntity(
-                name = w.name,
+                name = LocalizedNames.walletName(w.name, appLanguage),
                 type = w.type,
                 currencyCode = w.currencyCode,
                 initialBalance = w.initialBalanceMinor,
@@ -243,11 +258,11 @@ fun OnboardingScreen(
     }
 
     val stickyStepTitle = when (step) {
-        0 -> "Bước 1/$TOTAL_STEPS · Chào mừng"
-        1 -> "Bước 2/$TOTAL_STEPS · Mục tiêu tài chính"
-        2 -> "Bước 3/$TOTAL_STEPS · Hồ sơ & Tiền tệ"
-        3 -> "Bước 4/$TOTAL_STEPS · Tạo các ví của bạn"
-        else -> "Bước 5/$TOTAL_STEPS · Sẵn sàng bắt đầu"
+        0 -> tr("Bước 1/$TOTAL_STEPS · Chào mừng", "Step 1/$TOTAL_STEPS · Welcome")
+        1 -> tr("Bước 2/$TOTAL_STEPS · Mục tiêu tài chính", "Step 2/$TOTAL_STEPS · Financial goals")
+        2 -> tr("Bước 3/$TOTAL_STEPS · Hồ sơ & Tiền tệ", "Step 3/$TOTAL_STEPS · Profile & Currency")
+        3 -> tr("Bước 4/$TOTAL_STEPS · Tạo các ví của bạn", "Step 4/$TOTAL_STEPS · Set up your wallets")
+        else -> tr("Bước 5/$TOTAL_STEPS · Sẵn sàng bắt đầu", "Step 5/$TOTAL_STEPS · Ready to go")
     }
 
     Column(
@@ -283,7 +298,7 @@ fun OnboardingScreen(
             }
             Spacer(modifier = Modifier.width(10.dp))
             TextButton(onClick = onSkip) {
-                Text("Bỏ qua")
+                Text(tr("Bỏ qua", "Skip"))
             }
         }
 
@@ -329,8 +344,61 @@ fun OnboardingScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     when (activeStep) {
-                        // STEP 1/5: WELCOME (Unified bright tone matching Steps 2-5!)
+                        // STEP 1/5: WELCOME + LANGUAGE SWITCHER (Unified bright tone matching Steps 2-5!)
                         0 -> {
+                            // Instant Language Selector Pill (VI | EN)
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Language,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = tr("Ngôn ngữ", "Language"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    AppLanguage.entries.forEach { langOption ->
+                                        val active = appLanguage == langOption
+                                        val pillShape = RoundedCornerShape(10.dp)
+                                        Surface(
+                                            modifier = Modifier
+                                                .clip(pillShape)
+                                                .clickable { onLanguageChange(langOption) },
+                                            shape = pillShape,
+                                            color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                            border = BorderStroke(
+                                                width = if (active) 1.5.dp else 1.dp,
+                                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                            )
+                                        ) {
+                                            Text(
+                                                text = langOption.nativeLabel,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
                             Surface(
                                 shape = RoundedCornerShape(24.dp),
                                 color = MaterialTheme.colorScheme.surface,
@@ -360,7 +428,7 @@ fun OnboardingScreen(
                                     }
                                     Spacer(modifier = Modifier.height(14.dp))
                                     Text(
-                                        text = "Chào mừng đến PocketBuddy",
+                                        text = tr("Chào mừng đến PocketBuddy", "Welcome to PocketBuddy"),
                                         fontSize = 22.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
@@ -368,7 +436,10 @@ fun OnboardingScreen(
                                     )
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = "Người bạn đồng hành tài chính nhẹ nhàng — giúp bạn biết rõ tiền đi đâu mà không áp lực.",
+                                        text = tr(
+                                            "Người bạn đồng hành tài chính nhẹ nhàng — giúp bạn biết rõ tiền đi đâu mà không áp lực.",
+                                            "Your calm personal finance companion — see clearly where your money goes."
+                                        ),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = TextAlign.Center
@@ -378,18 +449,27 @@ fun OnboardingScreen(
 
                             OnboardingValueRow(
                                 icon = Icons.Rounded.Lock,
-                                title = "100% Offline & Riêng tư",
-                                subtitle = "Dữ liệu chỉ lưu trên điện thoại, không ép đăng nhập hay liên kết ngân hàng."
+                                title = tr("100% Offline & Riêng tư", "100% Offline & Private"),
+                                subtitle = tr(
+                                    "Dữ liệu chỉ lưu trên điện thoại, không ép đăng nhập hay liên kết ngân hàng.",
+                                    "Data stays strictly on your phone — no forced sign-up or bank logins."
+                                )
                             )
                             OnboardingValueRow(
                                 icon = Icons.Rounded.AccountBalanceWallet,
-                                title = "Đa ví & đa tiền tệ tự do",
-                                subtitle = "Quản lý cùng lúc Tiền mặt, SHB, MB (VND) lẫn BNP Paribas (EUR)."
+                                title = tr("Đa ví & đa tiền tệ tự do", "Multi-Wallet & Multi-Currency"),
+                                subtitle = tr(
+                                    "Quản lý cùng lúc Tiền mặt, SHB, MB (VND) lẫn BNP Paribas (EUR).",
+                                    "Track Cash, local bank accounts, and EUR/USD/GBP cards all together."
+                                )
                             )
                             OnboardingValueRow(
                                 icon = Icons.Rounded.Speed,
-                                title = "Ghi nhanh chỉ trong 5 giây",
-                                subtitle = "Gõ tự nhiên kiểu \"phở 55k\", \"cafe 4.5€\" hoặc chạm + lưu tức thì."
+                                title = tr("Ghi nhanh chỉ trong 5 giây", "5-Second Quick Logging"),
+                                subtitle = tr(
+                                    "Gõ tự nhiên kiểu \"phở 55k\", \"cafe 4.5€\" hoặc chạm + lưu tức thì.",
+                                    "Type naturally like \"coffee 4.50€\" or tap + to log an expense."
+                                )
                             )
                         }
 
@@ -397,8 +477,11 @@ fun OnboardingScreen(
                         1 -> {
                             MascotStepPromptRow(
                                 mood = FrogMood.DETECTIVE,
-                                title = "Mục tiêu tài chính của bạn là gì?",
-                                subtitle = "Chọn một hoặc nhiều mục tiêu để PocketBuddy tùy chỉnh lời nhắc cho bạn."
+                                title = tr("Mục tiêu tài chính của bạn là gì?", "What are your financial goals?"),
+                                subtitle = tr(
+                                    "Chọn một hoặc nhiều mục tiêu để PocketBuddy tùy chỉnh lời nhắc cho bạn.",
+                                    "Pick one or more goals so PocketBuddy can tailor your daily insights."
+                                )
                             )
 
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -423,13 +506,16 @@ fun OnboardingScreen(
                         2 -> {
                             MascotStepPromptRow(
                                 mood = FrogMood.WELCOME,
-                                title = "Thiết lập nhanh cho riêng bạn",
-                                subtitle = "Mọi tùy chọn đều có thể đổi lại bất cứ lúc nào trong Cài đặt."
+                                title = tr("Thiết lập nhanh cho riêng bạn", "Quick personal setup"),
+                                subtitle = tr(
+                                    "Mọi tùy chọn đều có thể đổi lại bất cứ lúc nào trong Cài đặt.",
+                                    "You can change any of these anytime in Settings."
+                                )
                             )
 
                             PocketCard {
                                 Text(
-                                    text = "Gọi bạn là gì? (tùy chọn)",
+                                    text = tr("Gọi bạn là gì? (tùy chọn)", "What should we call you? (optional)"),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -437,7 +523,7 @@ fun OnboardingScreen(
                                 OutlinedTextField(
                                     value = userName,
                                     onValueChange = { userName = it.take(32) },
-                                    placeholder = { Text("Ví dụ: Bảo, Minh Anh...") },
+                                    placeholder = { Text(tr("Ví dụ: Bảo, Minh Anh...", "e.g., Alex, Minh...")) },
                                     singleLine = true,
                                     shape = RoundedCornerShape(14.dp),
                                     colors = OutlinedTextFieldDefaults.colors(
@@ -449,7 +535,10 @@ fun OnboardingScreen(
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "Chỉ lưu trên máy để hiển thị lời chào cá nhân hóa ở màn Hôm nay.",
+                                    text = tr(
+                                        "Chỉ lưu trên máy để hiển thị lời chào cá nhân hóa ở màn Hôm nay.",
+                                        "Stored locally on your device for a friendly greeting on the Today screen."
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -457,13 +546,16 @@ fun OnboardingScreen(
 
                             PocketCard {
                                 Text(
-                                    text = "Đơn vị tiền tệ chính cho báo cáo tổng",
+                                    text = tr("Đơn vị tiền tệ chính cho báo cáo tổng", "Primary currency for summaries"),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "Mỗi ví vẫn có thể dùng loại tiền riêng (VND, EUR, USD...) và tự quy đổi về tiền tệ chính.",
+                                    text = tr(
+                                        "Mỗi ví vẫn có thể dùng loại tiền riêng (VND, EUR, USD...) và tự quy đổi về tiền tệ chính.",
+                                        "Each wallet can still use its own currency (VND, EUR, USD...) and auto-convert here."
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -473,7 +565,7 @@ fun OnboardingScreen(
                                     onSelectCode = { code ->
                                         selectedBaseCurrency = code
                                         newWalletCurrency = code
-                                        if (draftWallets.size == 1 && draftWallets[0].name == "Tiền mặt") {
+                                        if (draftWallets.size == 1 && (draftWallets[0].name == "Tiền mặt" || draftWallets[0].name == "Cash")) {
                                             draftWallets[0] = draftWallets[0].copy(currencyCode = code)
                                         }
                                     }
@@ -482,13 +574,16 @@ fun OnboardingScreen(
 
                             PocketCard {
                                 Text(
-                                    text = "Ngày bắt đầu chu kỳ tháng",
+                                    text = tr("Ngày bắt đầu chu kỳ tháng", "Monthly cycle start day"),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "Chọn ngày nhận lương hoặc trợ cấp để theo dõi chu kỳ chi tiêu sát thực tế.",
+                                    text = tr(
+                                        "Chọn ngày nhận lương hoặc trợ cấp để theo dõi chu kỳ chi tiêu sát thực tế.",
+                                        "Pick your payday or allowance day to track monthly spending accurately."
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -497,9 +592,10 @@ fun OnboardingScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    quickCycleDays.forEach { (day, label) ->
+                                    quickCycleDays.forEach { day ->
                                         val active = cycleStartDay == day
                                         val shape = RoundedCornerShape(12.dp)
+                                        val label = tr("Ngày $day", "Day $day")
                                         Surface(
                                             modifier = Modifier
                                                 .weight(1f)
@@ -530,13 +626,19 @@ fun OnboardingScreen(
                         3 -> {
                             MascotStepPromptRow(
                                 mood = FrogMood.WELCOME,
-                                title = "Tạo các ví bạn đang sử dụng",
-                                subtitle = "Tự đặt tên ngân hàng hoặc ví riêng (VD: SHB, MB, BNP Paribas...) kèm tiền tệ và số dư."
+                                title = tr("Tạo các ví bạn đang sử dụng", "Create your wallets"),
+                                subtitle = tr(
+                                    "Tự đặt tên ngân hàng hoặc ví riêng (VD: SHB, MB, BNP Paribas...) kèm tiền tệ và số dư.",
+                                    "Name your banks or wallets (e.g. Cash, BNP Paribas, Revolut...) with currency and balance."
+                                )
                             )
 
                             PocketCard {
                                 Text(
-                                    text = "Danh sách ví sẽ khởi tạo (${draftWallets.size})",
+                                    text = tr(
+                                        "Danh sách ví sẽ khởi tạo (${draftWallets.size})",
+                                        "Wallets to create (${draftWallets.size})"
+                                    ),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -560,9 +662,13 @@ fun OnboardingScreen(
                                         )
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(w.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                             Text(
-                                                "${w.type.displayNameVi} · ${w.currencyCode}",
+                                                text = localizedWalletName(w.name),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                "${w.type.localizedLabel()} · ${w.currencyCode}",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -574,7 +680,7 @@ fun OnboardingScreen(
                                         )
                                         if (draftWallets.size > 1) {
                                             IconButton(onClick = { draftWallets.removeAt(idx) }) {
-                                                Icon(Icons.Rounded.Close, contentDescription = "Xóa ví")
+                                                Icon(Icons.Rounded.Close, contentDescription = tr("Xóa ví", "Remove wallet"))
                                             }
                                         }
                                     }
@@ -583,12 +689,12 @@ fun OnboardingScreen(
 
                             PocketCard {
                                 Text(
-                                    text = "Thêm ví của bạn",
+                                    text = tr("Thêm ví của bạn", "Add a wallet"),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
-                                Text(text = "Tên ví", style = MaterialTheme.typography.labelLarge)
+                                Text(text = tr("Tên ví", "Wallet name"), style = MaterialTheme.typography.labelLarge)
                                 Spacer(modifier = Modifier.height(6.dp))
                                 OutlinedTextField(
                                     value = newWalletName,
@@ -596,10 +702,10 @@ fun OnboardingScreen(
                                     placeholder = {
                                         Text(
                                             when (newWalletType) {
-                                                AccountType.CASH -> "Ví dụ: Tiền mặt, Quỹ đi chợ..."
-                                                AccountType.BANK -> "Ví dụ: SHB, MB, BNP Paribas..."
-                                                AccountType.E_WALLET -> "Ví dụ: MoMo, ZaloPay, Revolut..."
-                                                AccountType.CREDIT_CARD -> "Ví dụ: Thẻ Visa VIB..."
+                                                AccountType.CASH -> tr("Ví dụ: Tiền mặt, Quỹ đi chợ...", "e.g., Cash, Daily wallet...")
+                                                AccountType.BANK -> tr("Ví dụ: SHB, MB, BNP Paribas...", "e.g., BNP Paribas, Chase, SHB...")
+                                                AccountType.E_WALLET -> tr("Ví dụ: MoMo, ZaloPay, Revolut...", "e.g., Revolut, PayPal, MoMo...")
+                                                AccountType.CREDIT_CARD -> tr("Ví dụ: Thẻ Visa VIB...", "e.g., Visa Platinum...")
                                             }
                                         )
                                     },
@@ -613,14 +719,14 @@ fun OnboardingScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
-                                Text(text = "Loại ví", style = MaterialTheme.typography.labelLarge)
+                                Text(text = tr("Loại ví", "Wallet type"), style = MaterialTheme.typography.labelLarge)
                                 Spacer(modifier = Modifier.height(8.dp))
                                 WalletTypeGrid2x2(
                                     selectedType = newWalletType,
                                     onSelectType = { newWalletType = it }
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
-                                Text(text = "Đơn vị tiền tệ", style = MaterialTheme.typography.labelLarge)
+                                Text(text = tr("Đơn vị tiền tệ", "Currency"), style = MaterialTheme.typography.labelLarge)
                                 Spacer(modifier = Modifier.height(6.dp))
                                 CurrencyDropdownField(
                                     selectedCode = newWalletCurrency,
@@ -633,9 +739,9 @@ fun OnboardingScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(text = "Số dư ban đầu", style = MaterialTheme.typography.labelLarge)
+                                    Text(text = tr("Số dư ban đầu", "Initial balance"), style = MaterialTheme.typography.labelLarge)
                                     Text(
-                                        text = "Để trống = 0",
+                                        text = tr("Để trống = 0", "Blank = 0"),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -647,7 +753,10 @@ fun OnboardingScreen(
                                     currencyCode = newWalletCurrency,
                                     placeholder = if (currInfo.decimalDigits > 0) "0,00" else "0",
                                     helperText = if (newWalletType == AccountType.CREDIT_CARD) {
-                                        "Nhập số âm nếu thẻ đang có dư nợ (VD: -2.000.000)"
+                                        tr(
+                                            "Nhập số âm nếu thẻ đang có dư nợ (VD: -2.000.000)",
+                                            "Use a negative value if the card carries a balance (e.g., -250)"
+                                        )
                                     } else null
                                 )
                                 Spacer(modifier = Modifier.height(14.dp))
@@ -691,7 +800,7 @@ fun OnboardingScreen(
                                 ) {
                                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Thêm vào danh sách ví")
+                                    Text(tr("Thêm vào danh sách ví", "Add to wallet list"))
                                 }
                             }
                         }
@@ -700,9 +809,9 @@ fun OnboardingScreen(
                         else -> {
                             val financeColors = LocalFinanceColors.current
                             val greetingTitle = if (userName.isNotBlank()) {
-                                "Sẵn sàng rồi, ${userName.trim()} ơi!"
+                                tr("Sẵn sàng rồi, ${userName.trim()} ơi!", "You're all set, ${userName.trim()}!")
                             } else {
-                                "Mọi thứ đã sẵn sàng!"
+                                tr("Mọi thứ đã sẵn sàng!", "You're all set!")
                             }
 
                             Surface(
@@ -742,7 +851,10 @@ fun OnboardingScreen(
                                     )
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = "Từng bước nhỏ hôm nay tạo nên thói quen tài chính vững vàng cho tương lai.",
+                                        text = tr(
+                                            "Từng bước nhỏ hôm nay tạo nên thói quen tài chính vững vàng cho tương lai.",
+                                            "Small daily steps today build lasting financial peace of mind."
+                                        ),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = TextAlign.Center
@@ -752,9 +864,14 @@ fun OnboardingScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        SummaryHeroPill("${draftWallets.size} ví")
+                                        SummaryHeroPill(
+                                            tr(
+                                                "${draftWallets.size} ví",
+                                                if (draftWallets.size == 1) "1 wallet" else "${draftWallets.size} wallets"
+                                            )
+                                        )
                                         SummaryHeroPill(selectedBaseCurrency)
-                                        SummaryHeroPill("Chu kỳ ngày $cycleStartDay")
+                                        SummaryHeroPill(tr("Chu kỳ ngày $cycleStartDay", "Cycle day $cycleStartDay"))
                                     }
                                 }
                             }
@@ -774,15 +891,21 @@ fun OnboardingScreen(
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "Gợi ý từ thông báo ngân hàng",
+                                            text = tr("Gợi ý từ thông báo ngân hàng", "Bank notification suggestions"),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
                                             text = if (permissionGranted && enableNotiParser) {
-                                                "Đã cấp quyền · Chờ bạn duyệt 1 chạm trong Hộp thư"
+                                                tr(
+                                                    "Đã cấp quyền · Chờ bạn duyệt 1 chạm trong Hộp thư",
+                                                    "Enabled · Waiting for 1-tap approval in Bank Inbox"
+                                                )
                                             } else {
-                                                "Tùy chọn (mặc định tắt) · Chỉ đọc thông báo trên máy, không đăng nhập ngân hàng"
+                                                tr(
+                                                    "Tùy chọn (mặc định tắt) · Chỉ đọc thông báo trên máy, không đăng nhập ngân hàng",
+                                                    "Optional (off by default) · Reads on-device alerts only, no bank login"
+                                                )
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = if (permissionGranted && enableNotiParser) financeColors.income else MaterialTheme.colorScheme.onSurfaceVariant
@@ -809,7 +932,7 @@ fun OnboardingScreen(
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Text("Mở Cài đặt quyền truy cập thông báo")
+                                            Text(tr("Mở Cài đặt quyền truy cập thông báo", "Open Notification Access Settings"))
                                         }
                                     }
                                 }
@@ -833,7 +956,10 @@ fun OnboardingScreen(
                                     }
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
-                                        text = "Mẹo bắt đầu nhanh: Ghi ngay 1 khoản nhỏ hôm nay (VD: ly cà phê sáng) để trải nghiệm biểu đồ & số dư cập nhật tức thì!",
+                                        text = tr(
+                                            "Mẹo bắt đầu nhanh: Ghi ngay 1 khoản nhỏ hôm nay (VD: ly cà phê sáng) để trải nghiệm biểu đồ & số dư cập nhật tức thì!",
+                                            "Quick tip: Log one small expense today (like a morning coffee) to see your balance and charts update instantly!"
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -862,7 +988,7 @@ fun OnboardingScreen(
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.weight(1f).height(52.dp)
                     ) {
-                        Text("Quay lại")
+                        Text(tr("Quay lại", "Back"))
                     }
                 }
                 Button(
@@ -872,9 +998,12 @@ fun OnboardingScreen(
                 ) {
                     Text(
                         text = when (step) {
-                            0 -> "Bắt đầu thiết lập"
-                            3 -> "Tiếp tục (${draftWallets.size} ví)"
-                            else -> "Tiếp tục"
+                            0 -> tr("Bắt đầu thiết lập", "Get started")
+                            3 -> tr(
+                                "Tiếp tục (${draftWallets.size} ví)",
+                                "Continue (${draftWallets.size})"
+                            )
+                            else -> tr("Tiếp tục", "Continue")
                         },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
@@ -895,7 +1024,7 @@ fun OnboardingScreen(
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Ghi giao dịch đầu tiên",
+                        text = tr("Ghi giao dịch đầu tiên", "Log first transaction"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -907,11 +1036,11 @@ fun OnboardingScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(onClick = { step -= 1 }) {
-                        Text("Quay lại", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("Quay lại", "Back"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(onClick = { finishOnboarding(openFirstTx = false) }) {
                         Text(
-                            text = "Vào màn Hôm nay ngay →",
+                            text = tr("Vào màn Hôm nay ngay →", "Go to Today →"),
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -1001,14 +1130,14 @@ private fun GoalOptionCard(
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = option.title,
+                    text = tr(option.titleVi, option.titleEn),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                     color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = option.subtitle,
+                    text = tr(option.subtitleVi, option.subtitleEn),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (selected) {
                         MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
@@ -1021,7 +1150,7 @@ private fun GoalOptionCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 Icon(
                     imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = "Đã chọn",
+                    contentDescription = tr("Đã chọn", "Selected"),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp)
                 )

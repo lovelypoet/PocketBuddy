@@ -3,6 +3,7 @@ package com.pocketbuddy.android.app
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.pocketbuddy.android.domain.AppLanguage
 import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.FormatUtils
 import com.pocketbuddy.android.domain.ReconcileStrategy
@@ -239,6 +240,9 @@ class PocketBuddyViewModel(
         .observeKeywordRules()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val appLanguage: StateFlow<AppLanguage> = preferences.appLanguage
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppLanguage.VI)
+
     val themeMode: StateFlow<ThemeMode> = preferences.themeMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.SYSTEM)
 
@@ -314,9 +318,13 @@ class PocketBuddyViewModel(
             }
             preferences.setOnboardingCompleted(true)
             val greeting = userName.trim().takeIf { it.isNotEmpty() }
+            val lang = appLanguage.value
             _snackbarMessages.tryEmit(
-                if (greeting != null) "Chào mừng $greeting đến với PocketBuddy!"
-                else "Chào mừng bạn đến với PocketBuddy!"
+                if (greeting != null) {
+                    lang.tr("Chào mừng $greeting đến với PocketBuddy!", "Welcome to PocketBuddy, $greeting!")
+                } else {
+                    lang.tr("Chào mừng bạn đến với PocketBuddy!", "Welcome to PocketBuddy!")
+                }
             )
         }
     }
@@ -378,8 +386,12 @@ class PocketBuddyViewModel(
                 ),
                 learnKeywordFromNote = true
             )
+            val formattedAmt = CurrencyConverter.formatMoney(amountInAccountCurrency, account.currencyCode)
             _snackbarMessages.tryEmit(
-                "Đã lưu: ${parsed.note} (${CurrencyConverter.formatMoney(amountInAccountCurrency, account.currencyCode)})"
+                appLanguage.value.tr(
+                    "Đã lưu: ${parsed.note} ($formattedAmt)",
+                    "Saved: ${parsed.note} ($formattedAmt)"
+                )
             )
         }
     }
@@ -418,14 +430,23 @@ class PocketBuddyViewModel(
                 items = items,
                 learnKeywordFromNote = true
             )
-            _snackbarMessages.tryEmit(if (existingId == 0L) "Đã thêm giao dịch" else "Đã cập nhật giao dịch")
+            val lang = appLanguage.value
+            _snackbarMessages.tryEmit(
+                if (existingId == 0L) lang.tr("Đã thêm giao dịch", "Transaction added")
+                else lang.tr("Đã cập nhật giao dịch", "Transaction updated")
+            )
         }
     }
 
     fun deleteTransaction(id: Long) {
         viewModelScope.launch {
             repository.deleteTransaction(id)
-            _snackbarMessages.tryEmit("Đã xóa giao dịch")
+            _snackbarMessages.tryEmit(
+                appLanguage.value.tr(
+                    "Đã xóa giao dịch",
+                    "Transaction deleted"
+                )
+            )
         }
     }
 
@@ -458,14 +479,18 @@ class PocketBuddyViewModel(
                 )
             )
             val trimmed = name.trim()
-            _snackbarMessages.tryEmit(if (existingId == 0L) "Đã thêm ví $trimmed" else "Đã cập nhật ví $trimmed")
+            val lang = appLanguage.value
+            _snackbarMessages.tryEmit(
+                if (existingId == 0L) lang.tr("Đã thêm ví $trimmed", "Added wallet $trimmed")
+                else lang.tr("Đã cập nhật ví $trimmed", "Updated wallet $trimmed")
+            )
         }
     }
 
     fun archiveAccount(id: Long) {
         viewModelScope.launch {
             repository.archiveAccount(id)
-            _snackbarMessages.tryEmit("Đã lưu trữ ví")
+            _snackbarMessages.tryEmit(appLanguage.value.tr("Đã lưu trữ ví", "Wallet archived"))
         }
     }
 
@@ -484,11 +509,19 @@ class PocketBuddyViewModel(
                 strategy = strategy,
                 note = note
             )
+            val lang = appLanguage.value
             if (preview != null && preview.hasDifference) {
                 val formattedTarget = CurrencyConverter.formatMoney(targetBalanceMinor, currencyCode)
-                _snackbarMessages.tryEmit("Đã đối soát ví $accountName về $formattedTarget")
+                _snackbarMessages.tryEmit(
+                    lang.tr(
+                        "Đã đối soát ví $accountName về $formattedTarget",
+                        "Reconciled $accountName to $formattedTarget"
+                    )
+                )
             } else {
-                _snackbarMessages.tryEmit("Số dư ví $accountName đã khớp")
+                _snackbarMessages.tryEmit(
+                    lang.tr("Số dư ví $accountName đã khớp", "$accountName balance is already matched")
+                )
             }
         }
     }
@@ -520,8 +553,10 @@ class PocketBuddyViewModel(
                 )
             }
             repository.saveCategory(entity)
+            val lang = appLanguage.value
             _snackbarMessages.tryEmit(
-                if (existing == null) "Đã thêm danh mục \"$trimmed\"" else "Đã cập nhật danh mục \"$trimmed\""
+                if (existing == null) lang.tr("Đã thêm danh mục \"$trimmed\"", "Added category \"$trimmed\"")
+                else lang.tr("Đã cập nhật danh mục \"$trimmed\"", "Updated category \"$trimmed\"")
             )
         }
     }
@@ -529,7 +564,9 @@ class PocketBuddyViewModel(
     fun deleteCategory(category: CategoryEntity) {
         viewModelScope.launch {
             repository.deleteCategory(category)
-            _snackbarMessages.tryEmit("Đã xóa danh mục \"${category.name}\"")
+            _snackbarMessages.tryEmit(
+                appLanguage.value.tr("Đã xóa danh mục \"${category.name}\"", "Deleted category \"${category.name}\"")
+            )
         }
     }
 
@@ -537,14 +574,14 @@ class PocketBuddyViewModel(
         val ym = FormatUtils.yearMonthKey(_selectedMonth.value)
         viewModelScope.launch {
             repository.upsertBudget(categoryId, ym, limitAmount)
-            _snackbarMessages.tryEmit("Đã lưu ngân sách tháng")
+            _snackbarMessages.tryEmit(appLanguage.value.tr("Đã lưu ngân sách tháng", "Monthly budget saved"))
         }
     }
 
     fun deleteBudget(budgetId: Long) {
         viewModelScope.launch {
             repository.deleteBudget(budgetId)
-            _snackbarMessages.tryEmit("Đã xóa ngân sách")
+            _snackbarMessages.tryEmit(appLanguage.value.tr("Đã xóa ngân sách", "Budget deleted"))
         }
     }
 
@@ -568,7 +605,10 @@ class PocketBuddyViewModel(
                 note = note
             )
             _snackbarMessages.tryEmit(
-                "Đã duyệt giao dịch ${CurrencyConverter.formatMoney(pending.parsedAmount, pending.currencyCode)}"
+                appLanguage.value.tr(
+                    "Đã duyệt giao dịch ${CurrencyConverter.formatMoney(pending.parsedAmount, pending.currencyCode)}",
+                    "Approved ${CurrencyConverter.formatMoney(pending.parsedAmount, pending.currencyCode)}"
+                )
             )
         }
     }
@@ -576,7 +616,7 @@ class PocketBuddyViewModel(
     fun dismissPendingNotification(id: Long) {
         viewModelScope.launch {
             repository.dismissPendingNotification(id)
-            _snackbarMessages.tryEmit("Đã bỏ qua thông báo")
+            _snackbarMessages.tryEmit(appLanguage.value.tr("Đã bỏ qua thông báo", "Notification dismissed"))
         }
     }
 
@@ -592,7 +632,8 @@ class PocketBuddyViewModel(
                 title = title,
                 body = body,
                 recordDebugLog = true,
-                allowUnknownPackage = false
+                allowUnknownPackage = false,
+                lang = appLanguage.value
             )
             _snackbarMessages.tryEmit(report.outcomeMessage)
             onResult(report)
@@ -602,7 +643,13 @@ class PocketBuddyViewModel(
     fun clearDebugLogs() {
         viewModelScope.launch {
             repository.clearDebugLogs()
-            _snackbarMessages.tryEmit("Đã xóa nhật ký thông báo")
+            _snackbarMessages.tryEmit(appLanguage.value.tr("Đã xóa nhật ký thông báo", "Debug logs cleared"))
+        }
+    }
+
+    fun setAppLanguage(language: AppLanguage) {
+        viewModelScope.launch {
+            preferences.setAppLanguage(language)
         }
     }
 
@@ -613,14 +660,21 @@ class PocketBuddyViewModel(
     fun setBaseCurrency(code: String) {
         viewModelScope.launch {
             preferences.setBaseCurrency(code)
-            _snackbarMessages.tryEmit("Đã đổi tiền tệ chính sang $code")
+            _snackbarMessages.tryEmit(
+                appLanguage.value.tr("Đã đổi tiền tệ chính sang $code", "Primary currency changed to $code")
+            )
         }
     }
 
     fun setExchangeRateToVnd(currencyCode: String, rateToVnd: Double) {
         viewModelScope.launch {
             preferences.setExchangeRateToVnd(currencyCode, rateToVnd)
-            _snackbarMessages.tryEmit("Đã cập nhật tỷ giá 1 $currencyCode = ${FormatUtils.formatVnd(rateToVnd.toLong())}")
+            _snackbarMessages.tryEmit(
+                appLanguage.value.tr(
+                    "Đã cập nhật tỷ giá 1 $currencyCode = ${FormatUtils.formatVnd(rateToVnd.toLong())}",
+                    "Updated rate: 1 $currencyCode = ${FormatUtils.formatVnd(rateToVnd.toLong())}"
+                )
+            )
         }
     }
 
@@ -639,7 +693,7 @@ class PocketBuddyViewModel(
                 goals = financialGoals.value,
                 cycleStartDay = cycleStartDay
             )
-            _snackbarMessages.tryEmit("Đã cập nhật hồ sơ cá nhân")
+            _snackbarMessages.tryEmit(appLanguage.value.tr("Đã cập nhật hồ sơ cá nhân", "Profile updated"))
         }
     }
 
@@ -652,10 +706,20 @@ class PocketBuddyViewModel(
             val result = container.backupService.importJson(json)
             result.fold(
                 onSuccess = { count ->
-                    _snackbarMessages.tryEmit("Khôi phục thành công ($count giao dịch)")
+                    _snackbarMessages.tryEmit(
+                        appLanguage.value.tr(
+                            "Khôi phục thành công ($count giao dịch)",
+                            "Restore succeeded ($count transactions)"
+                        )
+                    )
                 },
                 onFailure = { err ->
-                    _snackbarMessages.tryEmit("Lỗi khôi phục: ${err.message ?: "File không hợp lệ"}")
+                    _snackbarMessages.tryEmit(
+                        appLanguage.value.tr(
+                            "Lỗi khôi phục: ${err.message ?: "File không hợp lệ"}",
+                            "Restore failed: ${err.message ?: "Invalid file"}"
+                        )
+                    )
                 }
             )
         }

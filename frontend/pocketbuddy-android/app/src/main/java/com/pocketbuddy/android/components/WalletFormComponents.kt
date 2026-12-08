@@ -50,6 +50,10 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pocketbuddy.android.app.i18n.LocalAppLanguage
+import com.pocketbuddy.android.app.i18n.localizedLabel
+import com.pocketbuddy.android.app.i18n.tr
+import com.pocketbuddy.android.domain.LocalizedNames
 import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.AccountType
 
@@ -140,14 +144,14 @@ private fun WalletTypeCard(
                 if (selected) {
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = "Đã chọn",
+                        contentDescription = tr("Đã chọn", "Selected"),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
             }
             Text(
-                text = type.displayNameVi,
+                text = type.localizedLabel(),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
@@ -169,6 +173,7 @@ fun CurrencyDropdownField(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val current = SupportedCurrencies.of(selectedCode)
+    val lang = LocalAppLanguage.current
 
     ExposedDropdownMenuBox(
         expanded = expanded,
@@ -176,7 +181,7 @@ fun CurrencyDropdownField(
         modifier = modifier.fillMaxWidth()
     ) {
         OutlinedTextField(
-            value = "${current.code} – ${currencyShortNameVi(current.code)}",
+            value = "${current.code} – ${LocalizedNames.currencyShortName(current.code, lang)}",
             onValueChange = {},
             readOnly = true,
             singleLine = true,
@@ -224,7 +229,7 @@ fun CurrencyDropdownField(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "${currencyRegionTag(curr.code)}  ${curr.code} – ${currencyShortNameVi(curr.code)}",
+                                text = "${currencyRegionTag(curr.code)}  ${curr.code} – ${LocalizedNames.currencyShortName(curr.code, lang)}",
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = if (curr.code == selectedCode) FontWeight.Bold else FontWeight.Normal
                             )
@@ -334,15 +339,6 @@ private fun currencyRegionTag(code: String): String = when (code.uppercase()) {
     "USD" -> "US"
     "GBP" -> "GB"
     "JPY" -> "JP"
-    else -> code
-}
-
-private fun currencyShortNameVi(code: String): String = when (code.uppercase()) {
-    "VND" -> "Việt Nam đồng"
-    "EUR" -> "Euro"
-    "USD" -> "Đô la Mỹ"
-    "GBP" -> "Bảng Anh"
-    "JPY" -> "Yên Nhật"
     else -> code
 }
 

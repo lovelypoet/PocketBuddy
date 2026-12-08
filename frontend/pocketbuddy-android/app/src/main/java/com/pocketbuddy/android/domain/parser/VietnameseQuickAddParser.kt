@@ -39,12 +39,14 @@ object VietnameseQuickAddParser {
     private val incomeKeywords = listOf(
         "luong", "thuong", "nhan duoc", "nhan tien", "duoc cho", "hoan tien",
         "cashback", "co tuc", "lai ngan hang", "lai tiet kiem", "ban do", "ban hang",
-        "thu hoi", "tien ve", "freelance", "thu nhap", "duoc tang", "li xi"
+        "thu hoi", "tien ve", "freelance", "thu nhap", "duoc tang", "li xi",
+        "salary", "paycheck", "bonus", "refund", "dividend", "interest", "income", "reimbursement"
     )
 
     private val transferCues = listOf(
         "chuyen sang", "chuyen qua", "chuyen vao", "chuyen den",
-        "rut tu", "nap vao", "tu vi"
+        "rut tu", "nap vao", "tu vi",
+        "transfer to", "transfer from", "move to", "send to", "withdraw from", "top up"
     )
 
     private val builtInCategoryHints: List<BuiltInCategoryHint> = listOf(
@@ -53,10 +55,11 @@ object VietnameseQuickAddParser {
             categoryNameNormalized = "ca phe & do uong",
             type = TransactionType.EXPENSE,
             keywords = listOf(
-                "cafe", "ca phe", "cf", "coffee", "tra sua", "trasua", "highlands",
+                "cafe", "ca phe", "cf", "coffee", "latte", "espresso", "cappuccino", "tea", "drinks", "drink", "bar",
+                "tra sua", "trasua", "highlands",
                 "phuc long", "starbucks", "katinat", "phe la", "the coffee house", "tch",
                 "cong ca phe", "sinh to", "nuoc ep", "tra chanh", "tra dao", "matcha",
-                "bia", "nhau", "nuoc ngot", "sting", "coca"
+                "bia", "beer", "nhau", "nuoc ngot", "sting", "coca"
             )
         ),
         BuiltInCategoryHint(
@@ -64,6 +67,7 @@ object VietnameseQuickAddParser {
             type = TransactionType.EXPENSE,
             keywords = listOf(
                 "an sang", "an trua", "an toi", "an vat", "an dem", "an uong",
+                "breakfast", "lunch", "dinner", "brunch", "food", "meal", "restaurant", "bakery", "snack", "groceries", "grocery",
                 "pho", "bun", "com", "banh mi", "banh cuon", "xoi", "chao", "mi",
                 "hu tieu", "lau", "nuong", "bbq", "sushi", "pizza", "burger", "ga ran",
                 "kfc", "lotteria", "jollibee", "mcdonald", "do an", "grabfood", "shopeefood",
@@ -75,6 +79,7 @@ object VietnameseQuickAddParser {
             type = TransactionType.EXPENSE,
             keywords = listOf(
                 "xang", "do xang", "grab", "be", "xanh sm", "xanhsm", "taxi", "xe om",
+                "uber", "lyft", "bolt", "train", "flight", "subway", "fuel", "parking", "transport", "commute",
                 "gui xe", "ve xe", "xe buyt", "bus", "metro", "tau", "ve may bay",
                 "sua xe", "thay nhot", "rua xe", "cau duong", "etc", "vetc", "epass", "di lai"
             )
@@ -84,6 +89,7 @@ object VietnameseQuickAddParser {
             type = TransactionType.EXPENSE,
             keywords = listOf(
                 "shopee", "lazada", "tiki", "tiktok shop", "sieu thi", "winmart", "vinmart",
+                "amazon", "shopping", "clothes", "shoes", "supermarket", "carrefour", "mall", "ikea",
                 "bach hoa xanh", "circle k", "gs25", "familymart", "ministop", "coopmart",
                 "aeon", "uniqlo", "zara", "quan ao", "giay", "dep", "tui", "mua sam",
                 "my pham", "skincare", "do gia dung", "mua ao", "mua quan", "mua do"
@@ -94,6 +100,7 @@ object VietnameseQuickAddParser {
             type = TransactionType.EXPENSE,
             keywords = listOf(
                 "tien nha", "tien tro", "thue nha", "thue phong", "tien dien", "dien",
+                "rent", "electricity", "water bill", "phone bill", "bill", "utility", "subscription",
                 "tien nuoc", "nuoc", "wifi", "internet", "mang", "fpt", "vnpt", "viettel",
                 "4g", "5g", "nap card", "nap dien thoai", "phi quan ly", "phi chung cu",
                 "hoa don", "gas", "rac", "icloud", "youtube premium", "netflix", "spotify", "chatgpt"
@@ -104,8 +111,9 @@ object VietnameseQuickAddParser {
             type = TransactionType.EXPENSE,
             keywords = listOf(
                 "xem phim", "cgv", "lotte cinema", "galaxy", "bhd", "ve phim",
+                "movie", "cinema", "hotel", "travel", "concert", "ticket", "entertainment",
                 "game", "steam", "nap game", "bida", "bowling", "karaoke", "du lich",
-                "khach san", "homestay", "resort", "concert", "ve ca nhac", "giai tri"
+                "khach san", "homestay", "resort", "ve ca nhac", "giai tri"
             )
         ),
         BuiltInCategoryHint(
@@ -113,6 +121,7 @@ object VietnameseQuickAddParser {
             type = TransactionType.EXPENSE,
             keywords = listOf(
                 "thuoc", "nha thuoc", "long chau", "pharmacity", "kham benh", "benh vien",
+                "pharmacy", "doctor", "hospital", "dentist", "medicine", "fitness", "health", "haircut", "insurance",
                 "bac si", "nha khoa", "rang", "gym", "tap gym", "yoga", "cau long", "da bong",
                 "pickleball", "boi", "cat toc", "spa", "suc khoe", "bao hiem"
             )
@@ -122,6 +131,7 @@ object VietnameseQuickAddParser {
             type = TransactionType.EXPENSE,
             keywords = listOf(
                 "hoc phi", "sach", "vo", "khoa hoc", "udemy", "coursera", "ielts",
+                "tuition", "book", "books", "course", "education", "stationery",
                 "tieng anh", "van phong pham", "in an", "photo", "giao duc"
             )
         ),
@@ -130,6 +140,7 @@ object VietnameseQuickAddParser {
             type = TransactionType.EXPENSE,
             keywords = listOf(
                 "mung cuoi", "dam cuoi", "sinh nhat", "tang qua", "qua tang", "li xi",
+                "gift", "gifts", "birthday", "wedding", "charity", "donation",
                 "tu thien", "ung ho", "bieu", "cho bo me", "gui gia dinh"
             )
         ),
@@ -138,7 +149,7 @@ object VietnameseQuickAddParser {
         BuiltInCategoryHint(
             categoryNameNormalized = "luong",
             type = TransactionType.INCOME,
-            keywords = listOf("luong", "salary", "ung luong", "freelance", "project")
+            keywords = listOf("luong", "salary", "paycheck", "ung luong", "freelance", "project")
         ),
         BuiltInCategoryHint(
             categoryNameNormalized = "thuong",
@@ -148,12 +159,12 @@ object VietnameseQuickAddParser {
         BuiltInCategoryHint(
             categoryNameNormalized = "dau tu & lai",
             type = TransactionType.INCOME,
-            keywords = listOf("co tuc", "chung khoan", "lai", "tiet kiem", "crypto", "dau tu", "vang")
+            keywords = listOf("co tuc", "dividend", "stock", "investment", "interest", "chung khoan", "lai", "tiet kiem", "crypto", "dau tu", "vang")
         ),
         BuiltInCategoryHint(
             categoryNameNormalized = "hoan tien & qua",
             type = TransactionType.INCOME,
-            keywords = listOf("hoan tien", "cashback", "duoc cho", "duoc tang", "li xi", "qua")
+            keywords = listOf("hoan tien", "refund", "reimbursement", "cashback", "duoc cho", "duoc tang", "li xi", "qua")
         )
     )
 
@@ -173,7 +184,8 @@ object VietnameseQuickAddParser {
         "vpbank" to listOf("vpbank", "vpb", "vpbank neo"),
         "momo" to listOf("momo"),
         "zalopay" to listOf("zalopay", "zalo pay"),
-        "tien mat" to listOf("tien mat", "cash", "vi tien mat")
+        "tien mat" to listOf("tien mat", "cash", "vi tien mat"),
+        "cash" to listOf("cash", "tien mat", "vi tien mat")
     )
 
     // Matches foreign currency amounts like "4.5€", "€12,50", "12.5 eur", "25 euro", "$15.20", "20 usd", "£10"
@@ -201,7 +213,7 @@ object VietnameseQuickAddParser {
     private val explicitDateRegex = Regex("""\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b""")
 
     private val dateKeywordPattern = Regex(
-        """\b(hôm qua|hom qua|tối qua|toi qua|sáng qua|sang qua|trưa qua|trua qua|chiều qua|chieu qua|hôm kia|hom kia|hôm nay|hom nay|sáng nay|sang nay|trưa nay|trua nay|chiều nay|chieu nay|tối nay|toi nay)\b""",
+        """\b(hôm qua|hom qua|tối qua|toi qua|sáng qua|sang qua|trưa qua|trua qua|chiều qua|chieu qua|hôm kia|hom kia|hôm nay|hom nay|sáng nay|sang nay|trưa nay|trua nay|chiều nay|chieu nay|tối nay|toi nay|yesterday|today)\b""",
         RegexOption.IGNORE_CASE
     )
 
@@ -352,7 +364,7 @@ object VietnameseQuickAddParser {
                     dateTime = LocalDateTime.of(now.toLocalDate().minusDays(2), LocalTime.of(12, 0))
                     label = "Hôm kia"
                 }
-                kw.contains("qua") -> {
+                kw.contains("qua") || kw == "yesterday" -> {
                     val time = when {
                         kw.contains("sang") -> LocalTime.of(8, 0)
                         kw.contains("trua") -> LocalTime.of(12, 0)
@@ -363,7 +375,7 @@ object VietnameseQuickAddParser {
                     dateTime = LocalDateTime.of(now.toLocalDate().minusDays(1), time)
                     label = "Hôm qua"
                 }
-                kw.contains("nay") -> {
+                kw.contains("nay") || kw == "today" -> {
                     val time = when {
                         kw.contains("sang") -> LocalTime.of(8, 0)
                         kw.contains("trua") -> LocalTime.of(12, 0)

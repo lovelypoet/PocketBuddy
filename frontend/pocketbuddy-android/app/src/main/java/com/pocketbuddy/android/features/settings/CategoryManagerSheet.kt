@@ -58,9 +58,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pocketbuddy.android.app.i18n.LocalAppLanguage
+import com.pocketbuddy.android.app.i18n.localizedCategoryName
+import com.pocketbuddy.android.app.i18n.tr
 import com.pocketbuddy.android.app.theme.LocalFinanceColors
 import com.pocketbuddy.android.components.CategoryBadge
 import com.pocketbuddy.android.components.IconRegistry
+import com.pocketbuddy.android.domain.LocalizedNames
 import com.pocketbuddy.android.domain.model.CategoryEntity
 import com.pocketbuddy.android.domain.model.TransactionType
 
@@ -84,6 +88,7 @@ fun CategoryManagerSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val financeColors = LocalFinanceColors.current
+    val lang = LocalAppLanguage.current
 
     var selectedType by remember { mutableStateOf(TransactionType.EXPENSE) }
     var isEditing by remember { mutableStateOf(false) }
@@ -105,7 +110,7 @@ fun CategoryManagerSheet(
     val openEditForm: (CategoryEntity) -> Unit = { cat ->
         editingCategory = cat
         selectedType = cat.type
-        draftName = cat.name
+        draftName = LocalizedNames.categoryName(cat.name, lang)
         draftIconKey = cat.iconKey
         draftColorHex = cat.colorHex
         isEditing = true
@@ -140,16 +145,16 @@ fun CategoryManagerSheet(
                     IconButton(onClick = { isEditing = false }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Quay lại danh sách"
+                            contentDescription = tr("Quay lại danh sách", "Back to list")
                         )
                     }
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = when {
-                            !isEditing -> "Quản lý danh mục"
-                            editingCategory == null -> "Thêm danh mục mới"
-                            else -> "Tùy chỉnh danh mục"
+                            !isEditing -> tr("Quản lý danh mục", "Manage categories")
+                            editingCategory == null -> tr("Thêm danh mục mới", "Add category")
+                            else -> tr("Tùy chỉnh danh mục", "Customize category")
                         },
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
@@ -157,9 +162,16 @@ fun CategoryManagerSheet(
                     )
                     Text(
                         text = if (!isEditing) {
-                            "Chạm vào danh mục bất kỳ để sửa tên, biểu tượng hoặc màu sắc"
+                            tr(
+                                "Chạm vào danh mục bất kỳ để sửa tên, biểu tượng hoặc màu sắc",
+                                "Tap any category to edit its name, icon, or color"
+                            )
                         } else {
-                            if (selectedType == TransactionType.EXPENSE) "Danh mục Chi tiêu" else "Danh mục Thu nhập"
+                            if (selectedType == TransactionType.EXPENSE) {
+                                tr("Danh mục Chi tiêu", "Expense category")
+                            } else {
+                                tr("Danh mục Thu nhập", "Income category")
+                            }
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -169,7 +181,7 @@ fun CategoryManagerSheet(
                     IconButton(onClick = { showDeleteConfirm = true }) {
                         Icon(
                             imageVector = Icons.Rounded.Delete,
-                            contentDescription = "Xóa danh mục",
+                            contentDescription = tr("Xóa danh mục", "Delete category"),
                             tint = MaterialTheme.colorScheme.error
                         )
                     }
@@ -177,7 +189,7 @@ fun CategoryManagerSheet(
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Đóng",
+                        contentDescription = tr("Đóng", "Close"),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -204,8 +216,8 @@ fun CategoryManagerSheet(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             listOf(
-                                TransactionType.EXPENSE to "Chi tiêu",
-                                TransactionType.INCOME to "Thu nhập"
+                                TransactionType.EXPENSE to tr("Chi tiêu", "Expense"),
+                                TransactionType.INCOME to tr("Thu nhập", "Income")
                             ).forEach { (txType, label) ->
                                 val active = selectedType == txType
                                 val activeBg = if (txType == TransactionType.INCOME) {
@@ -290,7 +302,7 @@ fun CategoryManagerSheet(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = cat.name,
+                                        text = localizedCategoryName(cat.name),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -303,7 +315,7 @@ fun CategoryManagerSheet(
                                             color = MaterialTheme.colorScheme.primaryContainer
                                         ) {
                                             Text(
-                                                text = "Tự tạo",
+                                                text = tr("Tự tạo", "Custom"),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.primary,
@@ -314,7 +326,7 @@ fun CategoryManagerSheet(
                                 }
                                 Icon(
                                     imageVector = Icons.Rounded.Edit,
-                                    contentDescription = "Chỉnh sửa",
+                                    contentDescription = tr("Chỉnh sửa", "Edit"),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -345,9 +357,9 @@ fun CategoryManagerSheet(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = if (selectedType == TransactionType.EXPENSE) {
-                                "Thêm danh mục chi tiêu"
+                                tr("Thêm danh mục chi tiêu", "Add expense category")
                             } else {
-                                "Thêm danh mục thu nhập"
+                                tr("Thêm danh mục thu nhập", "Add income category")
                             },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
@@ -389,7 +401,7 @@ fun CategoryManagerSheet(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = draftName.trim().ifBlank { "Xem trước danh mục" },
+                                    text = draftName.trim().ifBlank { tr("Xem trước danh mục", "Category preview") },
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = if (draftName.isBlank()) {
@@ -399,7 +411,11 @@ fun CategoryManagerSheet(
                                     }
                                 )
                                 Text(
-                                    text = if (selectedType == TransactionType.EXPENSE) "Chi tiêu" else "Thu nhập",
+                                    text = if (selectedType == TransactionType.EXPENSE) {
+                                        tr("Chi tiêu", "Expense")
+                                    } else {
+                                        tr("Thu nhập", "Income")
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -410,14 +426,16 @@ fun CategoryManagerSheet(
                     // 1. Category Name
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Tên danh mục",
+                            text = tr("Tên danh mục", "Category name"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         OutlinedTextField(
                             value = draftName,
                             onValueChange = { draftName = it.take(30) },
-                            placeholder = { Text("VD: Thú cưng, Thể thao, Freelance...") },
+                            placeholder = {
+                                Text(tr("VD: Thú cưng, Thể thao, Freelance...", "e.g., Pets, Fitness, Freelance..."))
+                            },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -432,7 +450,7 @@ fun CategoryManagerSheet(
                     // 2. Curated 12-Color Palette Grid (2 rows x 6 circles)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Màu biểu tượng",
+                            text = tr("Màu biểu tượng", "Badge color"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -459,7 +477,7 @@ fun CategoryManagerSheet(
                                         if (selected) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Check,
-                                                contentDescription = "Đã chọn màu",
+                                                contentDescription = tr("Đã chọn màu", "Selected color"),
                                                 tint = Color.White,
                                                 modifier = Modifier.size(20.dp)
                                             )
@@ -473,7 +491,7 @@ fun CategoryManagerSheet(
                     // 3. 5-Column Visual Icon Grid (all 15 selectable icons)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Biểu tượng",
+                            text = tr("Biểu tượng", "Icon"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -482,7 +500,7 @@ fun CategoryManagerSheet(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                iconRow.forEach { (key, label) ->
+                                iconRow.forEach { (key, _) ->
                                     val selected = draftIconKey == key
                                     Surface(
                                         modifier = Modifier
@@ -504,7 +522,7 @@ fun CategoryManagerSheet(
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
                                                 imageVector = IconRegistry.resolve(key),
-                                                contentDescription = label,
+                                                contentDescription = IconRegistry.iconLabel(key, lang),
                                                 tint = if (selected) Color(draftColorHex) else MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(22.dp)
                                             )
@@ -559,7 +577,7 @@ fun CategoryManagerSheet(
                             .height(52.dp)
                     ) {
                         Text(
-                            text = if (editingCategory == null) "Lưu danh mục mới" else "Lưu thay đổi",
+                            text = if (editingCategory == null) tr("Lưu danh mục mới", "Save category") else tr("Lưu thay đổi", "Save changes"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -573,9 +591,14 @@ fun CategoryManagerSheet(
         val catToDelete = editingCategory!!
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Xóa danh mục \"${catToDelete.name}\"?") },
+            title = { Text(tr("Xóa danh mục \"${catToDelete.name}\"?", "Delete \"${catToDelete.name}\"?")) },
             text = {
-                Text("Danh mục tự tạo này sẽ bị xóa khỏi danh sách chọn. Các giao dịch cũ đã lưu vẫn được giữ nguyên.")
+                Text(
+                    tr(
+                        "Danh mục tự tạo này sẽ bị xóa khỏi danh sách chọn. Các giao dịch cũ đã lưu vẫn được giữ nguyên.",
+                        "This custom category will be removed from pickers. Existing transactions will remain untouched."
+                    )
+                )
             },
             confirmButton = {
                 TextButton(
@@ -585,12 +608,12 @@ fun CategoryManagerSheet(
                         isEditing = false
                     }
                 ) {
-                    Text("Xóa", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                    Text(tr("Xóa", "Delete"), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("Hủy")
+                    Text(tr("Hủy", "Cancel"))
                 }
             }
         )

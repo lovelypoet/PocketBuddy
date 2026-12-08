@@ -50,6 +50,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.pocketbuddy.android.app.i18n.LocalAppLanguage
+import com.pocketbuddy.android.app.i18n.tr
+import com.pocketbuddy.android.domain.AppLanguage
 import com.pocketbuddy.android.domain.model.TransactionDetail
 import com.pocketbuddy.android.domain.parser.QuickAddParseResult
 import com.pocketbuddy.android.features.accounts.AccountsScreen
@@ -66,15 +69,20 @@ import java.time.LocalDate
 
 private enum class TopTab(
     val route: String,
-    val label: String,
-    val title: String,
+    val labelVi: String,
+    val labelEn: String,
+    val titleVi: String,
+    val titleEn: String,
     val icon: ImageVector
 ) {
-    HOME("home", "Hôm nay", "PocketBuddy", Icons.Rounded.Home),
-    OVERALL("overall", "Tổng quan", "Tổng quan chi tiêu", Icons.Rounded.CalendarMonth),
-    TRANSACTIONS("transactions", "Giao dịch", "Lịch sử giao dịch", Icons.AutoMirrored.Rounded.ReceiptLong),
-    BUDGETS("budgets", "Ngân sách", "Ngân sách tháng", Icons.Rounded.PieChart),
-    ACCOUNTS("accounts", "Ví", "Ví & Tài khoản", Icons.Rounded.AccountBalanceWallet)
+    HOME("home", "Hôm nay", "Today", "PocketBuddy", "PocketBuddy", Icons.Rounded.Home),
+    OVERALL("overall", "Tổng quan", "Overview", "Tổng quan chi tiêu", "Spending Overview", Icons.Rounded.CalendarMonth),
+    TRANSACTIONS("transactions", "Giao dịch", "Activity", "Lịch sử giao dịch", "Activity", Icons.AutoMirrored.Rounded.ReceiptLong),
+    BUDGETS("budgets", "Ngân sách", "Budgets", "Ngân sách tháng", "Monthly Budgets", Icons.Rounded.PieChart),
+    ACCOUNTS("accounts", "Ví", "Wallets", "Ví & Tài khoản", "Wallets & Accounts", Icons.Rounded.AccountBalanceWallet);
+
+    fun label(lang: AppLanguage): String = lang.tr(labelVi, labelEn)
+    fun title(lang: AppLanguage): String = lang.tr(titleVi, titleEn)
 }
 
 private const val ROUTE_INBOX = "inbox"
@@ -89,6 +97,7 @@ fun PocketBuddyAppUi(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: TopTab.HOME.route
 
+    val appLanguage = LocalAppLanguage.current
     val onboardingCompleted by viewModel.onboardingCompleted.collectAsStateWithLifecycle()
     val userName by viewModel.userName.collectAsStateWithLifecycle()
     val financialGoals by viewModel.financialGoals.collectAsStateWithLifecycle()
@@ -137,6 +146,8 @@ fun PocketBuddyAppUi(
         }
         false -> {
             OnboardingScreen(
+                appLanguage = appLanguage,
+                onLanguageChange = viewModel::setAppLanguage,
                 initialBaseCurrency = baseCurrency,
                 initialUserName = userName,
                 initialGoals = financialGoals,
@@ -167,10 +178,14 @@ fun PocketBuddyAppUi(
     val isSubScreen = currentRoute == ROUTE_SETTINGS || currentRoute == ROUTE_INBOX
     val currentTab = TopTab.entries.firstOrNull { it.route == currentRoute } ?: TopTab.HOME
     val topBarTitle = when (currentRoute) {
-        ROUTE_SETTINGS -> "Cài đặt"
-        ROUTE_INBOX -> "Thông báo ngân hàng"
-        TopTab.HOME.route -> if (userName.isNotBlank()) "Chào ${userName.trim()}!" else currentTab.title
-        else -> currentTab.title
+        ROUTE_SETTINGS -> tr("Cài đặt", "Settings")
+        ROUTE_INBOX -> tr("Thông báo ngân hàng", "Bank Inbox")
+        TopTab.HOME.route -> if (userName.isNotBlank()) {
+            tr("Chào ${userName.trim()}!", "Hi ${userName.trim()}!")
+        } else {
+            currentTab.title(appLanguage)
+        }
+        else -> currentTab.title(appLanguage)
     }
     val showFab = currentRoute == TopTab.HOME.route ||
         (currentRoute == TopTab.TRANSACTIONS.route && transactions.isNotEmpty())
@@ -199,7 +214,7 @@ fun PocketBuddyAppUi(
                         IconButton(onClick = { navController.popBackStack() }) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Quay lại"
+                                contentDescription = tr("Quay lại", "Back")
                             )
                         }
                     }
@@ -215,20 +230,20 @@ fun PocketBuddyAppUi(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.NotificationsActive,
-                                        contentDescription = "Hộp thư biến động ngân hàng"
+                                        contentDescription = tr("Hộp thư biến động ngân hàng", "Bank Inbox")
                                     )
                                 }
                             } else {
                                 Icon(
                                     imageVector = Icons.Rounded.Notifications,
-                                    contentDescription = "Hộp thư biến động ngân hàng"
+                                    contentDescription = tr("Hộp thư biến động ngân hàng", "Bank Inbox")
                                 )
                             }
                         }
                         IconButton(onClick = { navController.navigate(ROUTE_SETTINGS) }) {
                             Icon(
                                 imageVector = Icons.Rounded.Settings,
-                                contentDescription = "Cài đặt"
+                                contentDescription = tr("Cài đặt", "Settings")
                             )
                         }
                     }
@@ -247,13 +262,14 @@ fun PocketBuddyAppUi(
                         tonalElevation = 0.dp
                     ) {
                         TopTab.entries.forEach { tab ->
+                            val tabLabel = tab.label(appLanguage)
                             NavigationBarItem(
                                 selected = currentRoute == tab.route,
                                 onClick = { navigateToTab(tab.route) },
                                 icon = {
-                                    Icon(tab.icon, contentDescription = tab.label)
+                                    Icon(tab.icon, contentDescription = tabLabel)
                                 },
-                                label = { Text(tab.label, maxLines = 1) }
+                                label = { Text(tabLabel, maxLines = 1) }
                             )
                         }
                     }
@@ -272,7 +288,7 @@ fun PocketBuddyAppUi(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Thêm giao dịch mới")
+                    Icon(Icons.Rounded.Add, contentDescription = tr("Thêm giao dịch mới", "Add transaction"))
                 }
             }
         },
@@ -429,6 +445,7 @@ fun PocketBuddyAppUi(
 
                 composable(ROUTE_SETTINGS) {
                     SettingsScreen(
+                        appLanguage = appLanguage,
                         userName = userName,
                         cycleStartDay = cycleStartDay,
                         themeMode = themeMode,
@@ -437,6 +454,7 @@ fun PocketBuddyAppUi(
                         bankListenerEnabled = bankListenerEnabled,
                         debugLogEnabled = debugLogEnabled,
                         categories = categories,
+                        onLanguageChange = viewModel::setAppLanguage,
                         onUpdateUserProfile = viewModel::updateUserProfile,
                         onThemeModeChange = viewModel::setThemeMode,
                         onBaseCurrencyChange = viewModel::setBaseCurrency,

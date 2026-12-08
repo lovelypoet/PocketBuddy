@@ -46,6 +46,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pocketbuddy.android.app.i18n.LocalAppLanguage
+import com.pocketbuddy.android.app.i18n.tr
 import com.pocketbuddy.android.app.theme.LocalFinanceColors
 import com.pocketbuddy.android.components.PocketCard
 import com.pocketbuddy.android.components.TransactionRow
@@ -56,6 +58,7 @@ import com.pocketbuddy.android.domain.model.DailyCashflow
 import com.pocketbuddy.android.domain.model.OverallPeriodMode
 import com.pocketbuddy.android.domain.model.TransactionDetail
 import com.pocketbuddy.android.domain.model.TransactionType
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -84,7 +87,7 @@ fun OverallPeriodHeader(
                     shape = SegmentedButtonDefaults.itemShape(index = idx, count = modes.size)
                 ) {
                     Text(
-                        text = if (periodMode == OverallPeriodMode.WEEK) "Theo tuần" else "Theo tháng",
+                        text = if (periodMode == OverallPeriodMode.WEEK) tr("Theo tuần", "Weekly") else tr("Theo tháng", "Monthly"),
                         maxLines = 1
                     )
                 }
@@ -107,7 +110,7 @@ fun OverallPeriodHeader(
                 IconButton(onClick = onPrevious) {
                     Icon(
                         imageVector = Icons.Rounded.ChevronLeft,
-                        contentDescription = "Kỳ trước"
+                        contentDescription = tr("Kỳ trước", "Previous period")
                     )
                 }
 
@@ -141,7 +144,7 @@ fun OverallPeriodHeader(
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(
                             imageVector = if (isCalendarExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = if (isCalendarExpanded) "Thu gọn lịch" else "Mở lịch tháng",
+                            contentDescription = if (isCalendarExpanded) tr("Thu gọn lịch", "Collapse calendar") else tr("Mở lịch tháng", "Expand calendar"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
@@ -151,7 +154,7 @@ fun OverallPeriodHeader(
                 IconButton(onClick = onNext) {
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = "Kỳ sau"
+                        contentDescription = tr("Kỳ sau", "Next period")
                     )
                 }
             }
@@ -169,6 +172,7 @@ fun MonthlyCashflowCalendar(
     modifier: Modifier = Modifier
 ) {
     val financeColors = LocalFinanceColors.current
+    val lang = LocalAppLanguage.current
     val today = LocalDate.now()
     val firstDay = yearMonth.atDay(1)
     val daysInMonth = yearMonth.lengthOfMonth()
@@ -176,7 +180,7 @@ fun MonthlyCashflowCalendar(
     val leadingBlanks = firstDay.dayOfWeek.value - 1
     val totalCells = ((leadingBlanks + daysInMonth + 6) / 7) * 7
     val rows = totalCells / 7
-    val weekdayLabels = listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")
+    val weekdayLabels = DayOfWeek.entries.map { FormatUtils.shortWeekday(it, lang) }
 
     PocketCard(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -185,7 +189,10 @@ fun MonthlyCashflowCalendar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Lịch dòng tiền ${FormatUtils.formatYearMonth(yearMonth)}",
+                text = tr(
+                    "Lịch dòng tiền ${FormatUtils.formatYearMonth(yearMonth, lang)}",
+                    "Cashflow · ${FormatUtils.formatYearMonth(yearMonth, lang)}"
+                ),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
@@ -193,8 +200,8 @@ fun MonthlyCashflowCalendar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                LegendDot(color = financeColors.income, label = "Thu")
-                LegendDot(color = financeColors.expense, label = "Chi")
+                LegendDot(color = financeColors.income, label = tr("Thu", "In"))
+                LegendDot(color = financeColors.expense, label = tr("Chi", "Out"))
             }
         }
 
@@ -251,7 +258,10 @@ fun MonthlyCashflowCalendar(
 
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Chạm vào bất kỳ ngày nào để truy vấn chi tiết giao dịch của ngày đó.",
+            text = tr(
+                "Chạm vào bất kỳ ngày nào để truy vấn chi tiết giao dịch của ngày đó.",
+                "Tap any day to inspect its transactions."
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -269,6 +279,7 @@ private fun CalendarDayCell(
     modifier: Modifier = Modifier
 ) {
     val financeColors = LocalFinanceColors.current
+    val lang = LocalAppLanguage.current
     val shape = RoundedCornerShape(11.dp)
 
     val bgColor = when {
@@ -308,7 +319,7 @@ private fun CalendarDayCell(
         if (flow != null) {
             if (flow.totalIncome > 0L) {
                 Text(
-                    text = "+${CurrencyConverter.formatCalendarMoney(flow.totalIncome, baseCurrency)}",
+                    text = "+${CurrencyConverter.formatCalendarMoney(flow.totalIncome, baseCurrency, lang)}",
                     fontSize = 9.sp,
                     lineHeight = 11.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -320,7 +331,7 @@ private fun CalendarDayCell(
             }
             if (flow.totalExpense > 0L) {
                 Text(
-                    text = "-${CurrencyConverter.formatCalendarMoney(flow.totalExpense, baseCurrency)}",
+                    text = "-${CurrencyConverter.formatCalendarMoney(flow.totalExpense, baseCurrency, lang)}",
                     fontSize = 9.sp,
                     lineHeight = 11.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -353,6 +364,7 @@ fun WeeklySpendingBarChart(
     modifier: Modifier = Modifier
 ) {
     val financeColors = LocalFinanceColors.current
+    val lang = LocalAppLanguage.current
     val today = LocalDate.now()
     val days = (0L..6L).map { weekStart.plusDays(it) }
     val maxExpense = days.maxOfOrNull { dailyCashflows[it]?.totalExpense ?: 0L }?.coerceAtLeast(1L) ?: 1L
@@ -364,11 +376,11 @@ fun WeeklySpendingBarChart(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Chi tiêu 7 ngày trong tuần",
+                text = tr("Chi tiêu 7 ngày trong tuần", "7-day spending"),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
-            LegendDot(color = financeColors.income, label = "Có thu")
+            LegendDot(color = financeColors.income, label = tr("Có thu", "Income"))
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -412,7 +424,7 @@ fun WeeklySpendingBarChart(
                     ) {
                         if (expense > 0L) {
                             Text(
-                                text = CurrencyConverter.formatCalendarMoney(expense, baseCurrency),
+                                text = CurrencyConverter.formatCalendarMoney(expense, baseCurrency, lang),
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else financeColors.expense,
@@ -456,7 +468,7 @@ fun WeeklySpendingBarChart(
 
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = FormatUtils.shortWeekdayVi(date.dayOfWeek),
+                        text = FormatUtils.shortWeekday(date.dayOfWeek, lang),
                         fontSize = 11.sp,
                         fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
                         color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
@@ -487,6 +499,7 @@ fun SelectedDayTransactionsPanel(
     modifier: Modifier = Modifier
 ) {
     val financeColors = LocalFinanceColors.current
+    val lang = LocalAppLanguage.current
     val dayIncome = transactions
         .filter { it.transaction.type == TransactionType.INCOME }
         .sumOf { CurrencyConverter.convert(it.transaction.amount, it.transaction.currencyCode, baseCurrency, exchangeRatesToVnd) }
@@ -501,20 +514,20 @@ fun SelectedDayTransactionsPanel(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = FormatUtils.formatDayGroupHeader(date),
+                    text = FormatUtils.formatDayGroupHeader(date, lang = lang),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Thu +${CurrencyConverter.formatCompactMoney(dayIncome, baseCurrency)}",
+                        text = tr("Thu", "In") + " +${CurrencyConverter.formatCompactMoney(dayIncome, baseCurrency, lang)}",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = financeColors.income
                     )
                     Text(
-                        text = "Chi -${CurrencyConverter.formatCompactMoney(dayExpense, baseCurrency)}",
+                        text = tr("Chi", "Out") + " -${CurrencyConverter.formatCompactMoney(dayExpense, baseCurrency, lang)}",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = financeColors.expense
@@ -528,12 +541,12 @@ fun SelectedDayTransactionsPanel(
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(2.dp))
-                Text("Thêm", style = MaterialTheme.typography.labelMedium)
+                Text(tr("Thêm", "Add"), style = MaterialTheme.typography.labelMedium)
             }
 
             if (showCloseButton) {
                 IconButton(onClick = onClose) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Đóng chi tiết ngày")
+                    Icon(Icons.Rounded.Close, contentDescription = tr("Đóng chi tiết ngày", "Close day details"))
                 }
             }
         }
@@ -544,7 +557,10 @@ fun SelectedDayTransactionsPanel(
         if (transactions.isEmpty()) {
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "Không có giao dịch nào trong ngày ${FormatUtils.formatShortDate(date)}.",
+                text = tr(
+                    "Không có giao dịch nào trong ngày ${FormatUtils.formatShortDate(date)}.",
+                    "No transactions on ${FormatUtils.formatShortDate(date)}."
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

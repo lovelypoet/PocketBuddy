@@ -67,6 +67,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pocketbuddy.android.app.i18n.tr
 import com.pocketbuddy.android.app.theme.LocalFinanceColors
 import com.pocketbuddy.android.components.AccountDropdownSelector
 import com.pocketbuddy.android.components.CategoryIconGrid
@@ -281,14 +282,17 @@ fun TransactionEditorSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (initialTx == null) "Thêm giao dịch" else "Sửa giao dịch",
+                        text = if (initialTx == null) tr("Thêm giao dịch", "Add transaction") else tr("Sửa giao dịch", "Edit transaction"),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     if (type == TransactionType.TRANSFER) {
                         Text(
-                            text = "Không tính vào Thu/Chi · chỉ chuyển số dư ví",
+                            text = tr(
+                                "Không tính vào Thu/Chi · chỉ chuyển số dư ví",
+                                "Excluded from income/expense · moves balance only"
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -299,7 +303,7 @@ fun TransactionEditorSheet(
                         IconButton(onClick = { showDeleteConfirm = true }) {
                             Icon(
                                 imageVector = Icons.Rounded.Delete,
-                                contentDescription = "Xóa giao dịch",
+                                contentDescription = tr("Xóa giao dịch", "Delete transaction"),
                                 tint = MaterialTheme.colorScheme.error
                             )
                         }
@@ -307,7 +311,7 @@ fun TransactionEditorSheet(
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Đóng",
+                            contentDescription = tr("Đóng", "Close"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -335,9 +339,9 @@ fun TransactionEditorSheet(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     val options = listOf(
-                        TransactionType.EXPENSE to "Chi tiêu",
-                        TransactionType.INCOME to "Thu nhập",
-                        TransactionType.TRANSFER to "Chuyển ví"
+                        TransactionType.EXPENSE to tr("Chi tiêu", "Expense"),
+                        TransactionType.INCOME to tr("Thu nhập", "Income"),
+                        TransactionType.TRANSFER to tr("Chuyển ví", "Transfer")
                     )
                     Row(
                         modifier = Modifier
@@ -415,7 +419,7 @@ fun TransactionEditorSheet(
                                     text = if (hasCalcOperator) {
                                         FinancialCalculatorEvaluator.formatExpressionForDisplay(amountExpr)
                                     } else {
-                                        "Số tiền"
+                                        tr("Số tiền", "Amount")
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (hasCalcOperator) FontWeight.SemiBold else FontWeight.Medium,
@@ -436,7 +440,7 @@ fun TransactionEditorSheet(
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
-                                        text = if (showCalculator) "Ẩn máy tính" else "Máy tính",
+                                        text = if (showCalculator) tr("Ẩn máy tính", "Hide keypad") else tr("Máy tính", "Calculator"),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -452,7 +456,7 @@ fun TransactionEditorSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 val displayMainAmount = when {
-                                    isDivisionByZero -> "Lỗi chia 0"
+                                    isDivisionByZero -> tr("Lỗi chia 0", "Can't divide by 0")
                                     amountExpr.isBlank() -> if (allowDecimals) "0,00" else "0"
                                     hasCalcOperator && parsedAmountMinor > 0L ->
                                         CurrencyConverter.formatMoney(parsedAmountMinor, activeCurrencyCode)
@@ -576,7 +580,7 @@ fun TransactionEditorSheet(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Text(
-                                                text = "Số tiền nhận (${targetCurr.code})",
+                                                text = tr("Số tiền nhận (${targetCurr.code})", "Recipient gets (${targetCurr.code})"),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -586,7 +590,7 @@ fun TransactionEditorSheet(
                                                 color = MaterialTheme.colorScheme.surface
                                             ) {
                                                 Text(
-                                                    text = "Ước tính",
+                                                    text = tr("Ước tính", "Estimated"),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = MaterialTheme.colorScheme.primary,
@@ -605,7 +609,7 @@ fun TransactionEditorSheet(
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Text(
-                                                text = "Chỉnh sửa",
+                                                text = tr("Chỉnh sửa", "Edit"),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.primary
@@ -621,7 +625,7 @@ fun TransactionEditorSheet(
                                         color = financeColors.transfer
                                     )
                                     Text(
-                                        text = "Tỷ giá tham khảo: $rateLabel",
+                                        text = tr("Tỷ giá tham khảo: $rateLabel", "Reference rate: $rateLabel"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -640,7 +644,7 @@ fun TransactionEditorSheet(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Text(
-                                            text = "Thực nhận (${targetCurr.code})",
+                                            text = tr("Thực nhận (${targetCurr.code})", "Actual received (${targetCurr.code})"),
                                             style = MaterialTheme.typography.labelLarge
                                         )
                                         Surface(
@@ -648,7 +652,7 @@ fun TransactionEditorSheet(
                                             color = financeColors.transferContainer
                                         ) {
                                             Text(
-                                                text = "Đã nhập thủ công",
+                                                text = tr("Đã nhập thủ công", "Manual"),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = financeColors.transfer,
@@ -657,7 +661,7 @@ fun TransactionEditorSheet(
                                         }
                                     }
                                     Text(
-                                        text = "Khôi phục tự động",
+                                        text = tr("Khôi phục tự động", "Reset to auto"),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary,
@@ -675,7 +679,7 @@ fun TransactionEditorSheet(
                                     onValueChange = { toAmountText = it },
                                     currencyCode = targetCurr.code,
                                     placeholder = if (targetCurr.decimalDigits > 0) "0,00" else "0",
-                                    helperText = "Tỷ giá offline tham khảo: $rateLabel"
+                                    helperText = tr("Tỷ giá offline tham khảo: $rateLabel", "Offline reference rate: $rateLabel")
                                 )
                             }
                         }
@@ -683,7 +687,7 @@ fun TransactionEditorSheet(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Ví thanh toán",
+                            text = tr("Ví thanh toán", "Wallet"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -699,10 +703,10 @@ fun TransactionEditorSheet(
                         )
                     }
 
-                    // 4. Visual 4-Column Category Icon Grid (2-line wrapped, zero ellipsis, checkmark indicator)
+                    // 4. Visual 3-Column Category Icon Grid (2-line wrapped, zero ellipsis, checkmark indicator)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Danh mục",
+                            text = tr("Danh mục", "Category"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -724,7 +728,7 @@ fun TransactionEditorSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Ngày giao dịch",
+                            text = tr("Ngày giao dịch", "Date"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -743,7 +747,7 @@ fun TransactionEditorSheet(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.CalendarToday,
-                                    contentDescription = "Chọn ngày khác",
+                                    contentDescription = tr("Chọn ngày khác", "Pick another date"),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(14.dp)
                                 )
@@ -761,9 +765,9 @@ fun TransactionEditorSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf(
-                            today to "Hôm nay",
-                            today.minusDays(1) to "Hôm qua",
-                            today.minusDays(2) to "Hôm kia"
+                            today to tr("Hôm nay", "Today"),
+                            today.minusDays(1) to tr("Hôm qua", "Yesterday"),
+                            today.minusDays(2) to tr("Hôm kia", "2 days ago")
                         ).forEach { (date, label) ->
                             val isSelected = selectedDate == date
                             val shape = RoundedCornerShape(12.dp)
@@ -801,7 +805,7 @@ fun TransactionEditorSheet(
                 // 6. Note field
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Ghi chú",
+                        text = tr("Ghi chú", "Note"),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -811,9 +815,15 @@ fun TransactionEditorSheet(
                         placeholder = {
                             Text(
                                 if (type == TransactionType.TRANSFER) {
-                                    "VD: Rút tiền mặt, Đổi EUR sang VND..."
+                                    tr(
+                                        "VD: Rút tiền mặt, Đổi EUR sang VND...",
+                                        "e.g., ATM cash withdrawal, EUR to VND..."
+                                    )
                                 } else {
-                                    "VD: Ăn trưa, Cà phê sáng, Đi siêu thị..."
+                                    tr(
+                                        "VD: Ăn trưa, Cà phê sáng, Đi siêu thị...",
+                                        "e.g., Lunch, Morning coffee, Groceries..."
+                                    )
                                 }
                             )
                         },
@@ -830,6 +840,11 @@ fun TransactionEditorSheet(
 
                 // 7. Progressive Disclosure: Extra Details (Merchant + Receipt Item Split) — hidden for Transfer
                 if (type != TransactionType.TRANSFER) {
+                    val optionalText = tr("Tùy chọn", "Optional")
+                    val itemsCountLabel = tr(
+                        "${draftItems.size} món",
+                        if (draftItems.size == 1) "1 item" else "${draftItems.size} items"
+                    )
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
@@ -848,9 +863,9 @@ fun TransactionEditorSheet(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = if (type == TransactionType.EXPENSE) {
-                                            "Cửa hàng & Tách món hóa đơn"
+                                            tr("Cửa hàng & Tách món hóa đơn", "Merchant & Receipt split")
                                         } else {
-                                            "Nguồn thu / Đối tác"
+                                            tr("Nguồn thu / Đối tác", "Income source / Payer")
                                         },
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold
@@ -860,9 +875,9 @@ fun TransactionEditorSheet(
                                             if (merchantName.isNotBlank()) append(merchantName)
                                             if (draftItems.isNotEmpty()) {
                                                 if (isNotEmpty()) append(" · ")
-                                                append("${draftItems.size} món")
+                                                append(itemsCountLabel)
                                             }
-                                            if (isEmpty()) append("Tùy chọn")
+                                            if (isEmpty()) append(optionalText)
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -885,7 +900,14 @@ fun TransactionEditorSheet(
                                     OutlinedTextField(
                                         value = merchantName,
                                         onValueChange = { merchantName = it },
-                                        placeholder = { Text("VD: Highlands Coffee, Carrefour, WinMart") },
+                                        placeholder = {
+                                            Text(
+                                                tr(
+                                                    "VD: Highlands Coffee, Carrefour, WinMart",
+                                                    "e.g., Starbucks, Carrefour, Amazon"
+                                                )
+                                            )
+                                        },
                                         singleLine = true,
                                         shape = RoundedCornerShape(12.dp),
                                         colors = OutlinedTextFieldDefaults.colors(
@@ -913,7 +935,7 @@ fun TransactionEditorSheet(
                                                     fontWeight = FontWeight.SemiBold
                                                 )
                                                 IconButton(onClick = { draftItems.removeAt(idx) }) {
-                                                    Icon(Icons.Rounded.Close, contentDescription = "Xóa món")
+                                                    Icon(Icons.Rounded.Close, contentDescription = tr("Xóa món", "Remove item"))
                                                 }
                                             }
                                         }
@@ -926,7 +948,7 @@ fun TransactionEditorSheet(
                                             OutlinedTextField(
                                                 value = newItemName,
                                                 onValueChange = { newItemName = it },
-                                                placeholder = { Text("Tên món") },
+                                                placeholder = { Text(tr("Tên món", "Item name")) },
                                                 singleLine = true,
                                                 shape = RoundedCornerShape(12.dp),
                                                 colors = OutlinedTextFieldDefaults.colors(
@@ -941,7 +963,7 @@ fun TransactionEditorSheet(
                                                 onValueChange = { raw ->
                                                     newItemPrice = raw.filter { it.isDigit() || it == '.' || it == ',' }.take(12)
                                                 },
-                                                placeholder = { Text("Giá (${activeCurrencyInfo.symbol})") },
+                                                placeholder = { Text(tr("Giá (${activeCurrencyInfo.symbol})", "Price (${activeCurrencyInfo.symbol})")) },
                                                 keyboardOptions = KeyboardOptions(
                                                     keyboardType = if (allowDecimals) KeyboardType.Decimal else KeyboardType.Number
                                                 ),
@@ -968,7 +990,7 @@ fun TransactionEditorSheet(
                                                     }
                                                 }
                                             ) {
-                                                Icon(Icons.Rounded.Add, contentDescription = "Thêm món")
+                                                Icon(Icons.Rounded.Add, contentDescription = tr("Thêm món", "Add item"))
                                             }
                                         }
                                     }
@@ -1033,9 +1055,9 @@ fun TransactionEditorSheet(
                 ) {
                     Text(
                         text = when {
-                            initialTx != null -> "Cập nhật giao dịch"
-                            type == TransactionType.TRANSFER -> "Lưu chuyển ví"
-                            else -> "Lưu giao dịch"
+                            initialTx != null -> tr("Cập nhật giao dịch", "Update transaction")
+                            type == TransactionType.TRANSFER -> tr("Lưu chuyển ví", "Save transfer")
+                            else -> tr("Lưu giao dịch", "Save transaction")
                         },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
@@ -1064,12 +1086,12 @@ fun TransactionEditorSheet(
                         showDatePicker = false
                     }
                 ) {
-                    Text("Chọn", fontWeight = FontWeight.Bold)
+                    Text(tr("Chọn", "Select"), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDatePicker = false }) {
-                    Text("Hủy")
+                    Text(tr("Hủy", "Cancel"))
                 }
             }
         ) {
@@ -1080,8 +1102,15 @@ fun TransactionEditorSheet(
     if (showDeleteConfirm && initialTx != null && onDelete != null) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Xóa giao dịch này?") },
-            text = { Text("Số dư ví và báo cáo sẽ được cập nhật lại ngay lập tức. Hành động này không thể hoàn tác.") },
+            title = { Text(tr("Xóa giao dịch này?", "Delete this transaction?")) },
+            text = {
+                Text(
+                    tr(
+                        "Số dư ví và báo cáo sẽ được cập nhật lại ngay lập tức. Hành động này không thể hoàn tác.",
+                        "Wallet balances and reports will update immediately. This action cannot be undone."
+                    )
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -1089,12 +1118,12 @@ fun TransactionEditorSheet(
                         onDelete(initialTx.id)
                     }
                 ) {
-                    Text("Xóa", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                    Text(tr("Xóa", "Delete"), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("Hủy")
+                    Text(tr("Hủy", "Cancel"))
                 }
             }
         )

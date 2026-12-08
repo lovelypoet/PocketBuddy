@@ -64,8 +64,9 @@
 ## PHASE 2: TESTING & QA (Sheet `Testing`)
 
 ### 2.1 Unit & Integration Testing
-- [x] **T-01** Viết unit test cho các module lõi (36/36 passed):
-  - [x] `VietnameseQuickAddParserTest` (9 tests — gồm cả đa tiền tệ `4.5€`, `$15`, `25 euro`)
+- [x] **T-01** Viết unit test cho các module lõi (42/42 passed):
+  - [x] `VietnameseQuickAddParserTest` (10 tests — gồm đa tiền tệ `4.5€`, `$15`, `25 euro` và câu lệnh tiếng Anh `lunch 12.5$ yesterday`, `salary 2500€ bnp`, `transfer to cash 500k from vcb`)
+  - [x] `AppLanguageTest` (5 tests — chuyển mã ngôn ngữ, dịch khứ hồi 15 danh mục mặc định + ví Cash/Tiền mặt, ngày/tháng/thứ & số rút gọn `4M`/`4tr` VI↔EN)
   - [x] `VietnameseBankNotificationParserTest` (8 tests — 14 mẫu VN + quốc tế + mẫu thật BNP Paribas `2.00 € / M. GIA PHAM`, số tiền Pháp `1 250,50 €` & chặn `Clé Digitale`)
   - [x] `FormatUtilsTest` (4 tests)
   - [x] `CurrencyConverterTest` (4 tests — quy đổi tỷ giá offline, làm tròn minor-unit & `formatExchangeRateLabel`)

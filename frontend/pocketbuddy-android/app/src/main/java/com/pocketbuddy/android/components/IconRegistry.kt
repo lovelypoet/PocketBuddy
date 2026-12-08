@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.pocketbuddy.android.domain.AppLanguage
 
 object IconRegistry {
     val selectableCategoryIcons: List<Pair<String, String>> = listOf(
@@ -46,6 +47,28 @@ object IconRegistry {
         "work" to "Công việc",
         "trending_up" to "Đầu tư"
     )
+
+    fun iconLabel(key: String, lang: AppLanguage): String = when (lang) {
+        AppLanguage.VI -> selectableCategoryIcons.firstOrNull { it.first == key }?.second ?: key
+        AppLanguage.EN -> when (key) {
+            "restaurant" -> "Dining"
+            "local_cafe" -> "Drinks"
+            "directions_car" -> "Transport"
+            "shopping_bag" -> "Shopping"
+            "home" -> "Home"
+            "movie" -> "Entertainment"
+            "medical_services" -> "Health"
+            "school" -> "Education"
+            "card_giftcard" -> "Gifts"
+            "pets" -> "Pets"
+            "fitness_center" -> "Fitness"
+            "flight" -> "Travel"
+            "savings" -> "Savings"
+            "work" -> "Work"
+            "trending_up" -> "Investing"
+            else -> key
+        }
+    }
 
     val selectableColors: List<Long> = listOf(
         0xFF263D35,

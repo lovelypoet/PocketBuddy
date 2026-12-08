@@ -125,9 +125,9 @@ object CurrencyConverter {
         }
     }
 
-    fun formatCompactMoney(amountMinor: Long, currencyCode: String): String {
+    fun formatCompactMoney(amountMinor: Long, currencyCode: String, lang: AppLanguage = AppLanguage.VI): String {
         val info = SupportedCurrencies.of(currencyCode)
-        if (info.code == "VND") return FormatUtils.formatCompactVnd(amountMinor)
+        if (info.code == "VND") return FormatUtils.formatCompactVnd(amountMinor, lang)
         val absMajor = kotlin.math.abs(amountMinor).toDouble() / info.minorUnitFactor.toDouble()
         val sign = if (amountMinor < 0L) "-" else ""
         val numStr = when {
@@ -140,9 +140,9 @@ object CurrencyConverter {
         return if (info.symbolPrefix) "$sign${info.symbol}$numStr" else "$sign$numStr${info.symbol}"
     }
 
-    fun formatCalendarMoney(amountMinor: Long, currencyCode: String): String {
+    fun formatCalendarMoney(amountMinor: Long, currencyCode: String, lang: AppLanguage = AppLanguage.VI): String {
         val info = SupportedCurrencies.of(currencyCode)
-        if (info.code == "VND") return FormatUtils.formatCalendarAmount(amountMinor)
+        if (info.code == "VND") return FormatUtils.formatCalendarAmount(amountMinor, lang)
         val absMajor = kotlin.math.abs(amountMinor).toDouble() / info.minorUnitFactor.toDouble()
         val numStr = when {
             absMajor >= 1_000.0 -> String.format(Locale.US, "%.1fk", absMajor / 1_000.0)

@@ -49,6 +49,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pocketbuddy.android.app.i18n.localizedWalletName
+import com.pocketbuddy.android.app.i18n.tr
 import com.pocketbuddy.android.app.theme.LocalFinanceColors
 import com.pocketbuddy.android.components.AccountDropdownSelector
 import com.pocketbuddy.android.components.LargeBalanceInputField
@@ -142,13 +144,16 @@ fun ReconcileWalletSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Đối soát số dư ví",
+                        text = tr("Đối soát số dư ví", "Reconcile wallet balance"),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Khớp nhanh số dư trên app với số tiền thực tế hiện có",
+                        text = tr(
+                            "Khớp nhanh số dư trên app với số tiền thực tế hiện có",
+                            "Align your app balance with your real cash or bank balance"
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -156,7 +161,7 @@ fun ReconcileWalletSheet(
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Đóng",
+                        contentDescription = tr("Đóng", "Close"),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -177,7 +182,7 @@ fun ReconcileWalletSheet(
                 // 1. Wallet Selector
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Chọn ví cần đối soát",
+                        text = tr("Chọn ví cần đối soát", "Select wallet"),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -203,7 +208,7 @@ fun ReconcileWalletSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Số dư trên PocketBuddy",
+                            text = tr("Số dư trên PocketBuddy", "Current app balance"),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -219,7 +224,7 @@ fun ReconcileWalletSheet(
                 // 3. Actual Balance Input (with live thousand-separator formatting)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Số dư thực tế hiện có",
+                        text = tr("Số dư thực tế hiện có", "Actual balance right now"),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -229,9 +234,15 @@ fun ReconcileWalletSheet(
                         currencyCode = currencyCode,
                         placeholder = if (currInfo.decimalDigits > 0) "0,00" else "0",
                         helperText = if (account.type == AccountType.CREDIT_CARD) {
-                            "Nhập dấu trừ (-) phía trước nếu thẻ đang có dư nợ thực tế."
+                            tr(
+                                "Nhập dấu trừ (-) phía trước nếu thẻ đang có dư nợ thực tế.",
+                                "Include a minus sign (-) if your card currently carries a balance."
+                            )
                         } else {
-                            "Nhập đúng số tiền hiện đang có trong ví hoặc app ngân hàng."
+                            tr(
+                                "Nhập đúng số tiền hiện đang có trong ví hoặc app ngân hàng.",
+                                "Enter the exact amount currently in your wallet or bank app."
+                            )
                         }
                     )
                 }
@@ -242,20 +253,35 @@ fun ReconcileWalletSheet(
                         !preview.hasDifference -> QuadStyle(
                             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
                             MaterialTheme.colorScheme.primary,
-                            "Số dư đã khớp 100%",
-                            "Không có chênh lệch giữa ví thực tế và PocketBuddy."
+                            tr("Số dư đã khớp 100%", "Balance matches 100%"),
+                            tr(
+                                "Không có chênh lệch giữa ví thực tế và PocketBuddy.",
+                                "No difference between your actual balance and PocketBuddy."
+                            )
                         )
                         preview.delta > 0L -> QuadStyle(
                             financeColors.incomeContainer,
                             financeColors.income,
-                            "Dư ${CurrencyConverter.formatMoney(preview.delta, currencyCode)} so với trên app",
-                            "Chênh lệch +${CurrencyConverter.formatMoney(preview.delta, currencyCode)}."
+                            tr(
+                                "Dư ${CurrencyConverter.formatMoney(preview.delta, currencyCode)} so với trên app",
+                                "Actual balance is ${CurrencyConverter.formatMoney(preview.delta, currencyCode)} higher"
+                            ),
+                            tr(
+                                "Chênh lệch +${CurrencyConverter.formatMoney(preview.delta, currencyCode)}.",
+                                "Your real wallet holds more than the current app balance."
+                            )
                         )
                         else -> QuadStyle(
                             financeColors.expenseContainer,
                             financeColors.expense,
-                            "Thiếu ${CurrencyConverter.formatMoney(abs(preview.delta), currencyCode)} so với trên app",
-                            "Chênh lệch -${CurrencyConverter.formatMoney(abs(preview.delta), currencyCode)}."
+                            tr(
+                                "Thiếu ${CurrencyConverter.formatMoney(abs(preview.delta), currencyCode)} so với trên app",
+                                "Actual balance is ${CurrencyConverter.formatMoney(abs(preview.delta), currencyCode)} lower"
+                            ),
+                            tr(
+                                "Chênh lệch -${CurrencyConverter.formatMoney(abs(preview.delta), currencyCode)}.",
+                                "Your real wallet holds less than the current app balance."
+                            )
                         )
                     }
 
@@ -298,19 +324,25 @@ fun ReconcileWalletSheet(
                 // 5. Strategy Selector (Transparent accounting choice)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Cách ghi nhận chênh lệch",
+                        text = tr("Cách ghi nhận chênh lệch", "How to record this difference"),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     ReconcileStrategyOption(
-                        title = "Tạo giao dịch điều chỉnh",
-                        subtitle = "Ghi 1 khoản Thu/Chi điều chỉnh hôm nay vào mục Chi tiêu khác / Thu nhập khác (có tính vào báo cáo Thu/Chi).",
+                        title = tr("Tạo giao dịch điều chỉnh", "Record an adjustment"),
+                        subtitle = tr(
+                            "Ghi 1 khoản Thu/Chi điều chỉnh hôm nay vào mục Chi tiêu khác / Thu nhập khác (có tính vào báo cáo Thu/Chi).",
+                            "Adds one adjustment entry today under Other Income / Other Expense (counted in reports)."
+                        ),
                         selected = strategy == ReconcileStrategy.ADJUSTMENT_TRANSACTION,
                         onClick = { strategy = ReconcileStrategy.ADJUSTMENT_TRANSACTION }
                     )
                     ReconcileStrategyOption(
-                        title = "Cập nhật số dư ban đầu",
-                        subtitle = "Sửa số dư ban đầu của ví (không tính vào Thu/Chi tháng này, nhưng làm thay đổi số dư lịch sử).",
+                        title = tr("Cập nhật số dư ban đầu", "Change starting balance"),
+                        subtitle = tr(
+                            "Sửa số dư ban đầu của ví (không tính vào Thu/Chi tháng này, nhưng làm thay đổi số dư lịch sử).",
+                            "Updates this wallet's starting balance without adding income or expenses to reports."
+                        ),
                         selected = strategy == ReconcileStrategy.INITIAL_BALANCE_ONLY,
                         onClick = { strategy = ReconcileStrategy.INITIAL_BALANCE_ONLY }
                     )
@@ -320,14 +352,21 @@ fun ReconcileWalletSheet(
                 AnimatedVisibility(visible = strategy == ReconcileStrategy.ADJUSTMENT_TRANSACTION) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Ghi chú đối soát (tùy chọn)",
+                            text = tr("Ghi chú đối soát (tùy chọn)", "Reconciliation note (optional)"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         OutlinedTextField(
                             value = note,
                             onValueChange = { note = it },
-                            placeholder = { Text("VD: Kiểm đếm tiền mặt cuối tuần, quên ghi tiền gửi xe...") },
+                            placeholder = {
+                                Text(
+                                    tr(
+                                        "VD: Kiểm đếm tiền mặt cuối tuần...",
+                                        "e.g., Weekend cash count"
+                                    )
+                                )
+                            },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -348,6 +387,8 @@ fun ReconcileWalletSheet(
             }
 
             // Sticky Single Primary Footer with explicit commitment summary
+            val displayWalletName = localizedWalletName(account.name)
+            val defaultReconcileNote = tr("Đối soát số dư ví", "Balance reconciliation")
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -357,12 +398,23 @@ fun ReconcileWalletSheet(
                 if (preview != null && preview.hasDifference) {
                     val footerSummary = when (strategy) {
                         ReconcileStrategy.ADJUSTMENT_TRANSACTION -> {
-                            val dir = if (preview.delta > 0L) "khoản thu" else "khoản chi"
-                            val catHint = if (preview.delta > 0L) "Thu nhập khác" else "Chi tiêu khác"
-                            "Sẽ tạo $dir điều chỉnh ${CurrencyConverter.formatMoney(preview.adjustmentAmount, currencyCode)} ($catHint)"
+                            val formattedAdj = CurrencyConverter.formatMoney(preview.adjustmentAmount, currencyCode)
+                            if (preview.delta > 0L) {
+                                tr(
+                                    "Sẽ tạo khoản thu điều chỉnh $formattedAdj (Thu nhập khác)",
+                                    "Will add a $formattedAdj income adjustment (Other Income)"
+                                )
+                            } else {
+                                tr(
+                                    "Sẽ tạo khoản chi điều chỉnh $formattedAdj (Chi tiêu khác)",
+                                    "Will add a $formattedAdj expense adjustment (Other Expense)"
+                                )
+                            }
                         }
-                        ReconcileStrategy.INITIAL_BALANCE_ONLY ->
-                            "Sẽ cập nhật số dư ban đầu của ví ${account.name} (không ghi Thu/Chi)"
+                        ReconcileStrategy.INITIAL_BALANCE_ONLY -> tr(
+                            "Sẽ cập nhật số dư ban đầu của ví $displayWalletName (không ghi Thu/Chi)",
+                            "Will update $displayWalletName's starting balance (no income/expense added)"
+                        )
                     }
                     Text(
                         text = footerSummary,
@@ -375,11 +427,11 @@ fun ReconcileWalletSheet(
                         if (preview != null && preview.hasDifference) {
                             onConfirmReconcile(
                                 account.id,
-                                account.name,
+                                displayWalletName,
                                 currencyCode,
                                 preview.targetBalance,
                                 strategy,
-                                note.takeIf { it.isNotBlank() }
+                                note.trim().takeIf { it.isNotBlank() } ?: defaultReconcileNote
                             )
                             onDismiss()
                         }
@@ -399,9 +451,12 @@ fun ReconcileWalletSheet(
                 ) {
                     Text(
                         text = if (preview != null && preview.hasDifference) {
-                            "Điều chỉnh về ${CurrencyConverter.formatMoney(preview.targetBalance, currencyCode)}"
+                            tr(
+                                "Điều chỉnh về ${CurrencyConverter.formatMoney(preview.targetBalance, currencyCode)}",
+                                "Adjust to ${CurrencyConverter.formatMoney(preview.targetBalance, currencyCode)}"
+                            )
                         } else {
-                            "Xác nhận đối soát"
+                            tr("Xác nhận đối soát", "Confirm reconciliation")
                         },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold

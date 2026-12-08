@@ -85,7 +85,23 @@
 - **Full Phase-1 E2E Test (12 kịch bản `E2E-01 → E2E-12` trên Android 15 Emulator):**
   - Bắt & vá nóng **`BUG-006` (Critical)**: `foreignAmountRegex` dùng `\b?` bị Android ART ICU từ chối (`PatternSyntaxException`) khi phân tích thông báo ngân hàng trên thiết bị Android thật — đã đổi sang `(?![A-Za-z])` và kiểm tra sạch toàn bộ codebase.
   - Xác nhận **12/12 kịch bản E2E PASS · 0 crash · 0 logcat errors** xuyên suốt `Onboarding → Đa ví VND/EUR → Đối soát ví → Máy tính 5×4 → Thu nhập → Chuyển ví đa tiền tệ → Lọc giao dịch → Ngân sách tiến độ → Tổng quan Tuần/Tháng → Hộp thư ngân hàng (chặn OTP + duyệt giao dịch) → Tạo danh mục mới → Chỉnh Hồ sơ & Tỷ giá & Backup`.
-- **Codex CLI UI/UX Judge:** Chấm Gói 2 đạt **8,6/10** (Cài đặt **8,9/10**) và đã áp dụng trọn bộ 3 nhóm tinh chỉnh ngay trong bản build cuối.
+- **Codex CLI UI/UX Judge:** Chấm Gói 2 đạt **8,6/10** (Cài đặt **8,9/10**) và đã áp dụng trọn bộ 3 nhóm tinh chỉnh ngay trong bản build cuối. Đã commit (`5afc433`) & push lên `origin/feat/android-phase1-screens`.
+
+### 2026-12-08 — Milestone 8: Song ngữ hoàn chỉnh Tiếng Việt / English (Bilingual VI/EN, `feat/android-bilingual-en-vi`)
+- **Kiến trúc song ngữ tức thì 0ms (`domain/AppLanguage.kt`, `app/i18n/AppI18n.kt`, `UserPreferencesStore.kt`, `MainActivity.kt`):**
+  - Lưu `app_language` (`vi` / `en`) trong DataStore và cấp phát qua `CompositionLocalProvider(LocalAppLanguage)` bọc toàn bộ `PocketBuddyAppUi` lẫn `PocketBuddySplashOverlay` — chuyển ngôn ngữ tức thì không nháy/không recreate Activity.
+  - `LocalizedNames` dịch khứ hồi toàn bộ 15 danh mục mặc định, ví `Tiền mặt` ↔ `Cash`, `AccountType`, `ThemeMode`, tên tiền tệ, đồng thời bảo toàn 100% tên ví/danh mục do người dùng tự đặt.
+  - `FormatUtils` & `CurrencyConverter` hỗ trợ định dạng ngày (`Today · 08/12/2026`), tháng (`Dec 2026`), thứ (`Mon–Sun`), và đơn vị rút gọn (`4.0M`/`1.5B` trong EN vs `4.0tr`/`1.5 tỷ` trong VI).
+- **Chọn ngôn ngữ ngay Bước 1 Onboarding & trong Cài đặt:**
+  - `OnboardingScreen` gắn thanh chuyển nhanh **`🌐 Language [ Tiếng Việt | English ]`** ngay đầu Bước 1, bản địa hóa đủ cả 5 bước và tên ví khởi tạo.
+  - `SettingsScreen` bổ sung thẻ **`Ngôn ngữ / Language`** ngay dưới Hồ sơ cá nhân, cho phép đổi qua lại tức thì bất cứ lúc nào.
+- **Bản địa hóa 100% màn hình, sheet, hộp thoại, Snackbar & Quick-Add tiếng Anh:**
+  - Bao phủ trọn vẹn 5 tab (`Today · Overview · Activity · Budgets · Wallets`), Splash, Onboarding 5 bước, Home, Overview Calendar & Bar Chart, Activity + Search (khớp cả tên danh mục/ví tiếng Anh), Transaction Editor + Máy tính 5×4 (`Done`), Budgets + Pacing Hero, Wallets + Reconciliation (`Actual balance is ... higher/lower`), Bank Inbox + Simulator, Settings + Category Manager, và toàn bộ Snackbar/Log thông báo.
+  - `VietnameseQuickAddParser` mở rộng đầy đủ từ khóa tiếng Anh (`coffee`, `lunch`, `dinner`, `uber`, `salary`, `bonus`, `refund`, `transfer to`, `yesterday`, `today`...).
+- **Kiểm thử & Kiểm duyệt độc lập:**
+  - **42/42 JVM unit tests passed** (thêm `AppLanguageTest` 5 tests + English Quick-Add test), **0 lỗi, 0 cảnh báo compiler**.
+  - **Full Bilingual E2E (`scratch/e2e_bilingual_en.py` trên Android 15 Emulator): 9/9 PASS · 0 crash · 0 fatal logcat errors** (chọn `English` ngay Bước 1 Onboarding → xuyên suốt 5 bước + đa ví VND/EUR → Quick-Add `"coffee 4.5 eur"` → Máy tính 5×4 → Overview → Budgets → Reconcile → đổi trực tiếp `EN → VI` trong Settings kiểm tra 0ms switch).
+  - **Codex CLI UI/UX Judge (2 vòng trên 7 ảnh màn hình tiếng Anh): 8,6/10 → 9,0/10** (`Onboarding: 9,3`, `Overview: 9,2`, `Budgets: 9,2`, `Editor: 9,1`, `Reconcile: 9,0`, `Settings: 9,0`, 0% lọt chữ tiếng Việt) + xử lý nốt hậu tố `4.0M` thay `4.0tr` cho bản cuối!
 
 ---
 
@@ -103,8 +119,5 @@
 ---
 
 ## 4. Bước tiếp theo ngay bây giờ (Next Actions)
-1. **Commit & Push nhánh `feat/android-phase1-screens`** (chốt 100% màn hình & Full E2E Phase 1).
-2. **Xây dựng Song ngữ Tiếng Việt / English (Bilingual VI/EN):**
-   - Cho phép chọn ngôn ngữ ngay ở **Bước 1 Onboarding** và chuyển đổi tức thì bất cứ lúc nào trong **Cài đặt** (không cần khởi động lại app).
-   - Lưu `appLanguage` (`VI` / `EN`) vào `UserPreferencesStore`, bản địa hóa toàn bộ UI, nhãn danh mục mặc định, thông báo Snackbar và bộ `QuickAddParser` hỗ trợ cả tiếng Anh (`coffee 4.5€`, `salary 2000 usd`, `lunch 12€`)!
-3. **Final Quality Gate:** Dark Mode + Font scale 150% (`C-25`), GitHub Actions Android CI (`C-04`), và 7 cổng Code Review (`C-31 → C-37`).
+1. **Commit & Push nhánh `feat/android-bilingual-en-vi`** (chốt hoàn thiện Song ngữ Việt–Anh 9,0/10 & 9/9 Bilingual E2E).
+2. **Final Quality Gate (`C-25`, `C-04`, `C-31 → C-37`):** Kiểm tra Dark Mode + Font scale 150% trên cả VI & EN, thiết lập GitHub Actions Android CI, và 7 cổng Code Review trước Phase 2 UAT trên điện thoại Honor thật.

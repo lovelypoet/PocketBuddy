@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.pocketbuddy.android.domain.AppLanguage
 import com.pocketbuddy.android.domain.SupportedCurrencies
 import com.pocketbuddy.android.domain.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -19,6 +20,7 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 
 class UserPreferencesStore(private val context: Context) {
     private object Keys {
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val BANK_LISTENER_ENABLED = booleanPreferencesKey("bank_listener_enabled")
         val DEBUG_LOG_ENABLED = booleanPreferencesKey("debug_log_enabled")
@@ -31,6 +33,10 @@ class UserPreferencesStore(private val context: Context) {
         val RATE_USD_TO_VND = doublePreferencesKey("rate_usd_to_vnd")
         val RATE_GBP_TO_VND = doublePreferencesKey("rate_gbp_to_vnd")
         val RATE_JPY_TO_VND = doublePreferencesKey("rate_jpy_to_vnd")
+    }
+
+    val appLanguage: Flow<AppLanguage> = context.dataStore.data.map { prefs ->
+        AppLanguage.fromCode(prefs[Keys.APP_LANGUAGE])
     }
 
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { prefs ->
@@ -74,6 +80,10 @@ class UserPreferencesStore(private val context: Context) {
             "GBP" to (prefs[Keys.RATE_GBP_TO_VND] ?: SupportedCurrencies.of("GBP").defaultRateToVnd),
             "JPY" to (prefs[Keys.RATE_JPY_TO_VND] ?: SupportedCurrencies.of("JPY").defaultRateToVnd)
         )
+    }
+
+    suspend fun setAppLanguage(language: AppLanguage) {
+        context.dataStore.edit { it[Keys.APP_LANGUAGE] = language.code }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {

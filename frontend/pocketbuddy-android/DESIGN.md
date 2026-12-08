@@ -91,3 +91,7 @@
 - **Top App Bar:** Có nút **Chuông** (mở Hộp thư ngân hàng, hiện badge đỏ khi có tin chưa duyệt) và nút **Cài đặt**; trên các màn con (`Hộp thư`, `Cài đặt`) ẩn Bottom Bar và hiện nút Back.
 - **Màn `Hôm nay`:** Chỉ giữ trạng thái hôm nay + thanh mục tiêu chi tiêu/ngày + **ô Nhập nhanh 1 dòng KHÔNG chip từ gợi ý** + danh sách giao dịch hôm nay.
 - **Màn `Tổng quan`:** Chuyên trách phân tích Tuần / Tháng, Calendar, Biểu đồ cột 7 ngày và Biểu đồ Donut — không trộn ô nhập nhanh vào màn này.
+- **Chế độ Song ngữ tức thì (`VI` / `EN` — `LocalAppLanguage` + `AppI18n.kt` + `LocalizedNames`):**
+  - Bộ chọn ngôn ngữ `[ Tiếng Việt | English ]` có mặt ngay ở **Bước 1 Onboarding** và ngay đầu màn **Cài đặt** — chuyển đổi tức thì 0ms qua `CompositionLocalProvider(LocalAppLanguage)` không khởi động lại Activity.
+  - Tự động dịch 15 danh mục mặc định, ví `Tiền mặt` ↔ `Cash`, định dạng ngày/tháng/thứ (`Tháng 12/2026` ↔ `Dec 2026`, `T2–CN` ↔ `Mon–Sun`, `4tr` ↔ `4M`), nhãn enum và gợi ý Quick-Add tiếng Anh, đồng thời giữ nguyên 100% tên ví/danh mục do người dùng tự đặt.
+  - Đã kiểm duyệt bản tiếng Anh qua **Codex CLI UI/UX Judge: 9,0/10** (Onboarding 9,3 · Overview 9,2 · Budgets 9,2 · Editor 9,1 · Reconcile 9,0 · Settings 9,0 · 0% lọt chữ tiếng Việt).
