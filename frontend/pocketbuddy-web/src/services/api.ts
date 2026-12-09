@@ -83,25 +83,6 @@ export function localizeApiError(err: unknown, lang: AppLanguage): string {
   return apiErr.message || (lang === 'vi' ? 'Đã xảy ra lỗi máy chủ.' : 'Server error occurred.')
 }
 
-export interface ReceiptOcrItemApi {
-  originalName: string
-  translatedName: string
-  quantity: number
-  unitPriceMinor: number
-  lineTotalMinor: number
-}
-
-export interface ReceiptOcrApiResponse {
-  merchantName: string | null
-  currencyCode: string
-  totalAmountMinor: number | null
-  transactionDate: string | null
-  detectedLanguage: string | null
-  suggestedCategoryName: string | null
-  items: ReceiptOcrItemApi[]
-  modelUsed: string
-}
-
 export const pocketBuddyApi = {
   async login(email: string, password: string): Promise<AuthSession> {
     try {
@@ -213,27 +194,6 @@ export const pocketBuddyApi = {
     try {
       const { data } = await http.post<SyncResponsePayload>('/api/sync', payload, {
         headers: { Authorization: `Bearer ${accessToken}` },
-      })
-      return data
-    } catch (err) {
-      throw toApiError(err)
-    }
-  },
-
-  async scanReceipt(
-    accessToken: string,
-    payload: {
-      imageBase64: string
-      mimeType: string
-      targetLanguage: AppLanguage
-      defaultCurrency: string
-      categoryNames: string[]
-    }
-  ): Promise<ReceiptOcrApiResponse> {
-    try {
-      const { data } = await http.post<ReceiptOcrApiResponse>('/api/ocr/receipt', payload, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-        timeout: 50_000,
       })
       return data
     } catch (err) {

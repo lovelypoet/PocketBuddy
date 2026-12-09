@@ -265,11 +265,7 @@ function AppShell() {
       />
 
       <NoteImportModal open={noteModalOpen} onClose={() => setNoteModalOpen(false)} />
-      <ReceiptScanModal
-        open={receiptModalOpen}
-        onClose={() => setReceiptModalOpen(false)}
-        onOpenAuth={() => setShowAuthModal(true)}
-      />
+      <ReceiptScanModal open={receiptModalOpen} onClose={() => setReceiptModalOpen(false)} />
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
