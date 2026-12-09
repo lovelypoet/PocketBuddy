@@ -166,6 +166,14 @@
   - Bước 1/5 Onboarding đưa nút **`Đã có tài khoản? Đăng nhập`** lên làm nút chính nổi bật cạnh nút **`Người mới · Bắt đầu thiết lập`**; đồng bộ xong dữ liệu Neon rồi mới chuyển vào màn **Hôm nay** (0 nhấp nháy ví trống).
   - **68/68 JVM unit tests PASS** (+3 test `NoteBulkImportParserTest` xác minh trọn vẹn 31/31 khoản chi từ file note Euro thật của người dùng), **0 cảnh báo compiler**, cài đặt & chạy live trên Honor `VKJ-NX9`.
 
+### 2026-12-09 — Milestone 14: OCR Đa Ngôn Ngữ 100% Trên Máy (0đ, Không Giới Hạn User) & Dịch Offline ML Kit (`feat/android-cloud-sync`)
+- **Nâng cấp `ReceiptOcrParser.kt` (hỗ trợ VI, EN, FR, IT, DE, ES · 0 API key · 0 chi phí server):**
+  - Mở rộng từ khóa tổng tiền & lọc nhiễu đa ngôn ngữ châu Âu (Ý `TOTALE COMPLESSIVO`/`IMPORTO PAGATO`/`CONTANTI`/`RESTO`/`IVA`, Pháp `NET A PAYER`/`ESPÈCES`/`RENDU`, Đức `GESAMT`/`SUMME`/`ZU ZAHLEN`/`GEGEBEN`/`RÜCKGELD`, Tây Ban Nha `IMPORTE TOTAL`/`EFECTIVO`/`CAMBIO`), tách chặt từ ngắn theo ranh giới từ (tránh `IVA` lọc nhầm `Olio d'Oliva`).
+  - Bổ sung **Tầng 3 Smart Max-Amount fallback** (chỉ kích hoạt khi hóa đơn mờ/nhòe mất chữ `TOTAL` ở Tầng 1 và tổng món Tầng 2 chưa đủ): lọc sạch tiền khách đưa, tiền thừa, thuế, chiết khấu, mã số thuế/SĐT/ngày giờ rồi chọn số tiền lớn nhất hợp lệ kèm nhãn cảnh báo kiểm tra lại.
+  - Thêm hóa đơn mẫu tiếng Ý **`Esselunga (Ý · EUR)`** ngay trong `ReceiptScannerSheet` cùng 2 unit test mới (`ReceiptOcrParserTest`).
+- **Dịch tên món 100% Offline trên máy (`services/ReceiptTranslationHelper.kt`):**
+  - Tích hợp **Google ML Kit Language ID (`17.0.6`) + ML Kit Translate (`17.0.3`)** với nút bấm 1 chạm **`Dịch tên món`** trên thẻ xem trước hóa đơn (tải gói ngôn ngữ ~30 MB đúng 1 lần đầu, sau đó dịch 100% offline, giữ nguyên tên gốc mờ bên dưới để đối chiếu).
+
 ---
 
 ## 3. Bug Tracker (Đồng bộ mẫu Sheet `Bug Tracker`)
