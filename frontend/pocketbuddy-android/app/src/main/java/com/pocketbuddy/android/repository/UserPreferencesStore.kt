@@ -44,6 +44,11 @@ class UserPreferencesStore(private val context: Context) {
         val AUTH_USER_ID = stringPreferencesKey("auth_user_id")
         val AUTH_USER_EMAIL = stringPreferencesKey("auth_user_email")
         val AUTH_USER_DISPLAY_NAME = stringPreferencesKey("auth_user_display_name")
+        val LAST_CLOUD_SYNC_ISO = stringPreferencesKey("last_cloud_sync_iso")
+        val LAST_CLOUD_SYNC_AT_MILLIS = longPreferencesKey("last_cloud_sync_at_millis")
+        val LAST_CLOUD_SYNC_LOCAL_MILLIS = longPreferencesKey("last_cloud_sync_local_millis")
+        val LAST_CLOUD_SYNC_USER_ID = stringPreferencesKey("last_cloud_sync_user_id")
+        val LOCAL_DATA_OWNER_USER_ID = stringPreferencesKey("local_data_owner_user_id")
     }
 
     val appLanguage: Flow<AppLanguage> = context.dataStore.data.map { prefs ->
@@ -95,6 +100,26 @@ class UserPreferencesStore(private val context: Context) {
 
     val exchangeRatesUpdatedAtMillis: Flow<Long> = context.dataStore.data.map { prefs ->
         prefs[Keys.RATES_UPDATED_AT_MILLIS] ?: 0L
+    }
+
+    val lastCloudSyncIso: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[Keys.LAST_CLOUD_SYNC_ISO]?.takeIf { it.isNotBlank() }
+    }
+
+    val localDataOwnerUserId: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[Keys.LOCAL_DATA_OWNER_USER_ID]?.takeIf { it.isNotBlank() }
+    }
+
+    val lastCloudSyncAtMillis: Flow<Long> = context.dataStore.data.map { prefs ->
+        prefs[Keys.LAST_CLOUD_SYNC_AT_MILLIS] ?: 0L
+    }
+
+    val lastCloudSyncLocalMillis: Flow<Long> = context.dataStore.data.map { prefs ->
+        prefs[Keys.LAST_CLOUD_SYNC_LOCAL_MILLIS] ?: 0L
+    }
+
+    val lastCloudSyncUserId: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[Keys.LAST_CLOUD_SYNC_USER_ID]?.takeIf { it.isNotBlank() }
     }
 
     val authSession: Flow<AuthSession?> = context.dataStore.data.map { prefs ->
@@ -203,6 +228,27 @@ class UserPreferencesStore(private val context: Context) {
         }
     }
 
+    suspend fun setLocalDataOwnerUserId(userId: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LOCAL_DATA_OWNER_USER_ID] = userId
+        }
+    }
+
+    suspend fun saveCloudSyncState(
+        userId: String,
+        serverTimestampIso: String,
+        serverTimestampMillis: Long,
+        localSyncTimestampMillis: Long
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LAST_CLOUD_SYNC_USER_ID] = userId
+            prefs[Keys.LOCAL_DATA_OWNER_USER_ID] = userId
+            prefs[Keys.LAST_CLOUD_SYNC_ISO] = serverTimestampIso
+            prefs[Keys.LAST_CLOUD_SYNC_AT_MILLIS] = serverTimestampMillis
+            prefs[Keys.LAST_CLOUD_SYNC_LOCAL_MILLIS] = localSyncTimestampMillis
+        }
+    }
+
     suspend fun clearAuthSession() {
         context.dataStore.edit { prefs ->
             prefs.remove(Keys.AUTH_ACCESS_TOKEN)
@@ -212,6 +258,10 @@ class UserPreferencesStore(private val context: Context) {
             prefs.remove(Keys.AUTH_USER_ID)
             prefs.remove(Keys.AUTH_USER_EMAIL)
             prefs.remove(Keys.AUTH_USER_DISPLAY_NAME)
+            prefs.remove(Keys.LAST_CLOUD_SYNC_ISO)
+            prefs.remove(Keys.LAST_CLOUD_SYNC_AT_MILLIS)
+            prefs.remove(Keys.LAST_CLOUD_SYNC_LOCAL_MILLIS)
+            prefs.remove(Keys.LAST_CLOUD_SYNC_USER_ID)
         }
     }
 }

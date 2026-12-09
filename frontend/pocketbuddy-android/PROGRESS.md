@@ -1,8 +1,8 @@
 # PROGRESS — PocketBuddy Android Journal & Bug Tracker
 
 > Cập nhật liên tục sau mỗi milestone hoặc mỗi lần phát hiện/sửa bug.
-> **Cập nhật gần nhất:** 2026-12-08
-> **Nhánh hiện tại:** `feat/android-auth-api` (tách từ `origin/main` sau khi merge PR #5 & PR #6)
+> **Cập nhật gần nhất:** 2026-12-09
+> **Nhánh hiện tại:** `feat/android-cloud-sync` (tách từ `feat/android-auth-api`)
 
 ---
 
@@ -138,6 +138,34 @@
   - **Live Render API smoke-test (`https://pocketbuddy-api.onrender.com`):** **5/5 PASS** (`register 201 → me 200 → refresh rotated 200 → login 200 → logout 204`).
   - **Android 15 Emulator Live Auth E2E (`scratch/e2e_auth_api_live.py`):** **7/7 PASS · 0 crash** (`AUTH-01` Email default → `AUTH-02` `POST /api/auth/register` live lên Render & về Home chào đúng tên → `AUTH-03` thẻ Tài khoản đã kết nối trong Cài đặt → `AUTH-04` `GET /api/auth/me` xác thực JWT → `AUTH-05` `POST /api/auth/logout` thu hồi token → `AUTH-06` `POST /api/auth/login` đăng nhập lại → `AUTH-07` logcat sạch) + đã kiểm duyệt trực quan đủ 3 ảnh chụp màn hình.
 
+### 2026-12-09 — Milestone 12: Đồng bộ đám mây 2 chiều Android Room SQLite ↔ Cloud Sync API (`feat/android-cloud-sync`)
+- **Nâng cấp Room Database v2 → v3 (`MIGRATION_2_3`, 0 mất dữ liệu cũ):**
+  - Thêm `syncId` (UUID chuẩn RFC-4122, tự backfill cho dữ liệu cũ), `updatedAtMillis`, và `isDeleted` (soft-delete tombstone) vào cả 6 bảng tài chính (`accounts`, `categories`, `transactions`, `transaction_items`, `budgets`, `keyword_rules`) cùng index theo `syncId`.
+  - Chuyển mọi lệnh xóa Ví/Danh mục/Giao dịch/Ngân sách sang xóa mềm (`isDeleted = 1`) và cập nhật toàn bộ truy vấn DAO lọc `isDeleted = 0`.
+- **Động cơ đồng bộ 2 chiều chống lệch đồng hồ (`services/CloudSyncService.kt` + `PocketBuddyRepository.kt`):**
+  - Sử dụng **2 con trỏ thời gian độc lập** (`lastCloudSyncIso` theo đồng hồ server để Pull, `lastCloudSyncLocalMillis` theo đồng hồ máy để Push) — miễn nhiễm hoàn toàn lỗi lệch đồng hồ giữa điện thoại và server Render.
+  - Máy cài mới (`isFreshEmptyLocalState`) tự động Pull trước (`GET /api/sync/pull`) và gộp danh mục mặc định theo tên+loại để không tạo trùng ví `Tiền mặt 0đ` hay nhân đôi 15 danh mục mặc định.
+  - Tự động retry refresh token khi `401`, fallback êm sang `/api/auth/me` khi server chưa bật `/api/sync` (`404`), tự động đồng bộ ngay sau khi Đăng nhập/Đăng ký, và hiển thị dòng trạng thái **`Đồng bộ lúc HH:mm`** ngay trên thẻ Tài khoản trong Cài đặt.
+  - Hỗ trợ `-PAPI_BASE_URL=...` trong `app/build.gradle.kts` kèm `src/debug/res/xml/network_security_config.xml` (chỉ bật cleartext cho `10.0.2.2`/`127.0.0.1` ở bản Debug; Release giữ nguyên HTTPS 100%).
+- **Kiểm thử & Xác minh thực tế:**
+  - **65/65 JVM unit tests PASS** (+4 test mới `CloudSyncServiceTest` gồm kiểm thử lệch đồng hồ & Fresh-Device Pull), **0 cảnh báo compiler**.
+  - **Android 15 Emulator Live Render + Neon E2E (`https://pocketbuddy-api-vuns.onrender.com`, `scratch/e2e_live_render_neon.py`):** **5/5 PASS · 0 crash** (Đăng ký thật trên Render + Neon → ghi `Bun cha 75k` → bấm `Đồng bộ` đẩy thẳng lên **Neon PostgreSQL 17** → **xóa sạch hoàn toàn app `pm clear`** giả lập đổi máy mới → đăng nhập lại **tự động khôi phục nguyên vẹn `Bun cha · -75.000đ`** từ Neon live!) + đã kiểm duyệt trực quan cả 2 ảnh chụp màn hình.
+  - **Live Render + Neon API smoke-test:** **5/5 PASS** (`health 200` → `register 201` → `POST /api/sync 200 acceptedCount=4` → `GET /api/sync/pull 200` → `logout 204`).
+- **Đăng nhập mạng xã hội thật (`SocialAuthHelper.kt` — Google Credential Manager & Facebook Login SDK):**
+  - Thêm `androidx.credentials:1.3.0`, `googleid:1.1.1` (`GOOGLE_WEB_CLIENT_ID`), `facebook-login:17.0.2` (`FACEBOOK_APP_ID`, đọc `facebook.clientToken` từ `local.properties` gitignored, khởi tạo lười `AutoInitEnabled=false` để bảo vệ quyền riêng tư).
+  - Xác minh live trên Render (`https://pocketbuddy-api-vuns.onrender.com`): cả `/api/auth/google` và `/api/auth/facebook` đều đã nạp đúng env vars (`401` token probe thay vì `500`).
+  - Xác minh smoke-test trên Android 15 Emulator (**4/4 PASS · 0 crash**): nút **Gmail** mở đúng popup Google gốc kèm icon PocketFrog (*"Choose an account to continue to PocketBuddy"*), nút **Facebook** khởi tạo SDK lười & mở đúng Chrome Custom Tab / Meta OAuth flow (đã bắt & sửa lỗi `FacebookSdk.sdkInitialize()` trong quá trình kiểm thử!).
+
+### 2026-12-09 — Milestone 13: Nhập hàng loạt từ ghi chú (`NoteBulkImportParser` + `NoteImportSheet`) & Login-First Onboarding (`feat/android-cloud-sync`)
+- **Đồng bộ ngầm tự động & Cô lập dữ liệu đa tài khoản (`PocketBuddyViewModel.kt`, `UserPreferencesStore.kt`, `PocketBuddyRepository.kt`):**
+  - Tự động đồng bộ ngầm (debounce 1.5s) sau mọi thao tác thêm/sửa/xóa giao dịch, ví, danh mục, ngân sách, cài đặt và khi mở lại app; tách sạch dữ liệu local (`resetLocalFinancialDataToCleanSeed`) khi đổi sang tài khoản Cloud khác trên cùng thiết bị.
+- **Nhập hàng loạt từ file ghi chú / Copy-Paste / Android Share (`NoteBulkImportParser.kt` + `NoteImportSheet.kt`):**
+  - Hỗ trợ tiêu đề ngày (`29/10/2026`, `3/10/2026`, `09/12`, `Hôm qua`), ngày trong dòng, ký hiệu `eu`/`€`/`k`/`tr`/`đ`/`$`, phép cộng cùng dòng (`13eu + 4.9eu` → `17.90€` Chi tiêu), giữ ghi chú trong ngoặc (`(Có 2 ce + Hùng nợ 27)`, `(Hùng nợ 18.9)`), số không ghi đơn vị theo tiền tệ chủ đạo của note, tự đoán danh mục, phát hiện dòng có thể trùng, tạo nhanh ví ngoại tệ (VD: `Ví EUR`), và nhận **Chia sẻ (Share `text/plain`)** trực tiếp từ app Ghi chú.
+  - Mở nhanh từ biểu tượng `NoteAdd` ở thanh Quick Add màn **Hôm nay** và nút `Nhập ghi chú` ở tab **Giao dịch**.
+- **Luồng Onboarding → Đăng nhập trước khi vào app (`OnboardingScreen.kt` + `PocketBuddyAppUi.kt` + `PocketBuddyViewModel.kt`):**
+  - Bước 1/5 Onboarding đưa nút **`Đã có tài khoản? Đăng nhập`** lên làm nút chính nổi bật cạnh nút **`Người mới · Bắt đầu thiết lập`**; đồng bộ xong dữ liệu Neon rồi mới chuyển vào màn **Hôm nay** (0 nhấp nháy ví trống).
+  - **68/68 JVM unit tests PASS** (+3 test `NoteBulkImportParserTest` xác minh trọn vẹn 31/31 khoản chi từ file note Euro thật của người dùng), **0 cảnh báo compiler**, cài đặt & chạy live trên Honor `VKJ-NX9`.
+
 ---
 
 ## 3. Bug Tracker (Đồng bộ mẫu Sheet `Bug Tracker`)
@@ -157,6 +185,6 @@
 ---
 
 ## 4. Bước tiếp theo ngay bây giờ (Next Actions)
-1. **Commit & Push nhánh `feat/android-auth-api`** (sau khi người dùng xác nhận) để tạo PR merge vào `main`.
-2. **Tùy chọn nâng cấp Auth sau này:** Gắn Google Credential Manager (`idToken` → `/api/auth/google`) & Facebook SDK (`accessToken` → `/api/auth/facebook`) khi Backend cấu hình xong Client ID trên Render.
+1. **Commit & Push nhánh `feat/android-cloud-sync`** sau khi người dùng xác nhận (merge cùng `feat/backend-sync-api` và `feat/android-auth-api`).
+2. **Đổi Render PostgreSQL sang Neon** (`DATABASE_URL` Direct connection string) & **Gắn Google Sign-In / Facebook Login** sau khi người dùng tạo xong Client ID / App ID theo hướng dẫn.
 3. **Final Quality Gate & Cài đặt bản thật lên điện thoại Honor** khi người dùng sẵn sàng kiểm thử thực tế.

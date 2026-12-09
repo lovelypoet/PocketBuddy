@@ -19,6 +19,7 @@ coverage/
 # Android
 local.properties
 .gradle/
+.kotlin/
 **/build/
 *.apk
 *.aab

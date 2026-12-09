@@ -102,6 +102,7 @@ fun SettingsScreen(
     exchangeRatesUpdatedAtMillis: Long = 0L,
     isSyncingRates: Boolean = false,
     authSession: AuthSession? = null,
+    lastCloudSyncAtMillis: Long = 0L,
     isAuthLoading: Boolean = false,
     bankListenerEnabled: Boolean,
     debugLogEnabled: Boolean,
@@ -288,6 +289,18 @@ fun SettingsScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (authSession != null && lastCloudSyncAtMillis > 0L) {
+                            Text(
+                                text = tr(
+                                    "Đồng bộ lúc ${FormatUtils.formatTime(lastCloudSyncAtMillis)}",
+                                    "Synced at ${FormatUtils.formatTime(lastCloudSyncAtMillis)}"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                     if (authSession != null) {
                         Spacer(modifier = Modifier.width(8.dp))

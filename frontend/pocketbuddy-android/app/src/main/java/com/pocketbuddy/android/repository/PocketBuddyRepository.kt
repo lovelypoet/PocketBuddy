@@ -28,14 +28,18 @@ import com.pocketbuddy.android.domain.model.TransactionSource
 import com.pocketbuddy.android.domain.model.TransactionType
 import com.pocketbuddy.android.repository.local.PocketBuddyDatabase
 import com.pocketbuddy.android.repository.local.SeedData
+import com.pocketbuddy.android.services.CloudSyncChanges
+import com.pocketbuddy.android.services.CloudSyncLocalStore
+import com.pocketbuddy.android.services.LocalSyncSnapshot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.UUID
 
 class PocketBuddyRepository(
     private val db: PocketBuddyDatabase
-) {
+) : CloudSyncLocalStore {
     private val accountDao = db.accountDao()
     private val categoryDao = db.categoryDao()
     private val transactionDao = db.transactionDao()
@@ -92,24 +96,44 @@ class PocketBuddyRepository(
     }
 
     suspend fun saveAccount(account: AccountEntity): Long {
-        return if (account.id == 0L) {
-            accountDao.insert(account)
+        val now = System.currentTimeMillis()
+        val normalized = account.copy(
+            syncId = normalizeSyncId(account.syncId),
+            updatedAtMillis = now,
+            isDeleted = false
+        )
+        return if (normalized.id == 0L) {
+            accountDao.insert(normalized)
         } else {
-            accountDao.update(account)
-            account.id
+            val existing = accountDao.getById(normalized.id)
+            accountDao.update(
+                normalized.copy(
+                    syncId = existing?.syncId?.takeIf { isValidUuid(it) } ?: normalized.syncId
+                )
+            )
+            normalized.id
         }
     }
 
     suspend fun applyOnboardingWallets(wallets: List<AccountEntity>) {
         if (wallets.isEmpty()) return
+        val now = System.currentTimeMillis()
         db.withTransaction {
             val existingTxCount = transactionDao.getAllOnce().size
             val existingAccounts = accountDao.getAllOnce().filter { !it.isArchived }
             val hasExistingIds = wallets.any { it.id > 0L }
 
             if (existingTxCount == 0 && !hasExistingIds) {
-                accountDao.deleteAll()
-                accountDao.insertAll(wallets)
+                existingAccounts.forEach { accountDao.softDeleteById(it.id, now) }
+                accountDao.insertAll(
+                    wallets.map {
+                        it.copy(
+                            syncId = normalizeSyncId(it.syncId),
+                            updatedAtMillis = now,
+                            isDeleted = false
+                        )
+                    }
+                )
             } else {
                 // On fresh setup (0 transactions), sync any currency/name edits on the seeded wallet
                 if (existingTxCount == 0) {
@@ -117,7 +141,14 @@ class PocketBuddyRepository(
                     wallets.filter { it.id > 0L }.forEach { w ->
                         val current = existingById[w.id]
                         if (current != null && (current.currencyCode != w.currencyCode || current.name != w.name || current.initialBalance != w.initialBalance)) {
-                            accountDao.update(current.copy(name = w.name, currencyCode = w.currencyCode, initialBalance = w.initialBalance))
+                            accountDao.update(
+                                current.copy(
+                                    name = w.name,
+                                    currencyCode = w.currencyCode,
+                                    initialBalance = w.initialBalance,
+                                    updatedAtMillis = now
+                                )
+                            )
                         }
                     }
                 }
@@ -132,6 +163,12 @@ class PocketBuddyRepository(
                         val key = "${FormatUtils.normalizeVietnamese(w.name)}|${w.currencyCode.uppercase()}"
                         existingKeys.add(key)
                     }
+                }.map {
+                    it.copy(
+                        syncId = normalizeSyncId(it.syncId),
+                        updatedAtMillis = now,
+                        isDeleted = false
+                    )
                 }
                 if (newWallets.isNotEmpty()) {
                     accountDao.insertAll(newWallets)
@@ -143,7 +180,7 @@ class PocketBuddyRepository(
         }
     }
 
-    suspend fun archiveAccount(accountId: Long) = accountDao.archive(accountId)
+    suspend fun archiveAccount(accountId: Long) = accountDao.archive(accountId, System.currentTimeMillis())
 
     suspend fun reconcileAccountBalance(
         accountId: Long,
@@ -169,9 +206,15 @@ class PocketBuddyRepository(
             val preview = WalletReconciliationCalculator.compute(currentBalance, targetBalanceMinor)
             if (!preview.hasDifference) return@withTransaction preview
 
+            val now = System.currentTimeMillis()
             when (strategy) {
                 ReconcileStrategy.INITIAL_BALANCE_ONLY -> {
-                    accountDao.update(account.copy(initialBalance = account.initialBalance + preview.delta))
+                    accountDao.update(
+                        account.copy(
+                            initialBalance = account.initialBalance + preview.delta,
+                            updatedAtMillis = now
+                        )
+                    )
                 }
                 ReconcileStrategy.ADJUSTMENT_TRANSACTION -> {
                     val adjType = preview.adjustmentType ?: return@withTransaction preview
@@ -187,8 +230,10 @@ class PocketBuddyRepository(
                             accountId = account.id,
                             categoryId = fallbackCategory?.id,
                             note = cleanNote,
-                            transactionTimeMillis = System.currentTimeMillis(),
-                            source = TransactionSource.MANUAL
+                            transactionTimeMillis = now,
+                            source = TransactionSource.MANUAL,
+                            createdAt = now,
+                            updatedAtMillis = now
                         )
                     )
                 }
@@ -208,15 +253,28 @@ class PocketBuddyRepository(
     suspend fun getAllCategoriesOnce(): List<CategoryEntity> = categoryDao.getAllOnce()
 
     suspend fun saveCategory(category: CategoryEntity): Long {
-        return if (category.id == 0L) {
-            categoryDao.insert(category)
+        val now = System.currentTimeMillis()
+        val normalized = category.copy(
+            syncId = normalizeSyncId(category.syncId),
+            updatedAtMillis = now,
+            isDeleted = false
+        )
+        return if (normalized.id == 0L) {
+            categoryDao.insert(normalized)
         } else {
-            categoryDao.update(category)
-            category.id
+            val existing = categoryDao.getById(normalized.id)
+            categoryDao.update(
+                normalized.copy(
+                    syncId = existing?.syncId?.takeIf { isValidUuid(it) } ?: normalized.syncId
+                )
+            )
+            normalized.id
         }
     }
 
-    suspend fun deleteCategory(category: CategoryEntity) = categoryDao.delete(category)
+    suspend fun deleteCategory(category: CategoryEntity) {
+        categoryDao.softDeleteById(category.id, System.currentTimeMillis())
+    }
 
     // ---- Transactions ----
     fun observeTransactionDetails(): Flow<List<TransactionDetail>> {
@@ -420,16 +478,33 @@ class PocketBuddyRepository(
         items: List<TransactionItemEntity> = emptyList(),
         learnKeywordFromNote: Boolean = true
     ): Long {
+        val now = System.currentTimeMillis()
         val txId = db.withTransaction {
-            val savedId = if (transaction.id == 0L) {
-                transactionDao.insert(transaction)
+            val existing = if (transaction.id != 0L) transactionDao.getById(transaction.id) else null
+            val normalizedTx = transaction.copy(
+                syncId = existing?.syncId?.takeIf { isValidUuid(it) } ?: normalizeSyncId(transaction.syncId),
+                updatedAtMillis = now,
+                isDeleted = false
+            )
+            val savedId = if (normalizedTx.id == 0L) {
+                transactionDao.insert(normalizedTx)
             } else {
-                transactionDao.update(transaction)
-                transaction.id
+                transactionDao.update(normalizedTx)
+                normalizedTx.id
             }
             transactionItemDao.deleteByTransactionId(savedId)
             if (items.isNotEmpty()) {
-                transactionItemDao.insertAll(items.map { it.copy(id = 0, transactionId = savedId) })
+                transactionItemDao.insertAll(
+                    items.map {
+                        it.copy(
+                            id = 0,
+                            transactionId = savedId,
+                            syncId = normalizeSyncId(it.syncId),
+                            updatedAtMillis = now,
+                            isDeleted = false
+                        )
+                    }
+                )
             }
             savedId
         }
@@ -445,7 +520,43 @@ class PocketBuddyRepository(
     }
 
     suspend fun deleteTransaction(transactionId: Long) {
-        transactionDao.deleteById(transactionId)
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            transactionItemDao.softDeleteByTransactionId(transactionId, now)
+            transactionDao.softDeleteById(transactionId, now)
+        }
+    }
+
+    suspend fun saveTransactionsBatch(
+        transactions: List<TransactionEntity>,
+        learnKeywords: Boolean = true
+    ): Int {
+        if (transactions.isEmpty()) return 0
+        val now = System.currentTimeMillis()
+        val prepared = transactions.map { tx ->
+            tx.copy(
+                id = 0L,
+                syncId = UUID.randomUUID().toString(),
+                createdAt = now,
+                updatedAtMillis = now,
+                isDeleted = false
+            )
+        }
+        db.withTransaction {
+            transactionDao.insertAll(prepared)
+        }
+        if (learnKeywords) {
+            for (tx in prepared) {
+                if (tx.categoryId != null && tx.type != TransactionType.TRANSFER) {
+                    val candidate = tx.merchantName?.takeIf { it.isNotBlank() }
+                        ?: tx.note?.takeIf { it.isNotBlank() }
+                    if (candidate != null) {
+                        learnKeyword(candidate, tx.categoryId, tx.type)
+                    }
+                }
+            }
+        }
+        return prepared.size
     }
 
     // ---- Budgets ----
@@ -481,15 +592,30 @@ class PocketBuddyRepository(
     }
 
     suspend fun upsertBudget(categoryId: Long, yearMonth: String, limitAmount: Long) {
-        val existing = budgetDao.find(categoryId, yearMonth)
+        val now = System.currentTimeMillis()
+        val existing = budgetDao.findIncludingDeleted(categoryId, yearMonth)
         if (existing != null) {
-            budgetDao.upsert(existing.copy(limitAmount = limitAmount, updatedAt = System.currentTimeMillis()))
+            budgetDao.upsert(
+                existing.copy(
+                    limitAmount = limitAmount,
+                    updatedAt = now,
+                    syncId = normalizeSyncId(existing.syncId),
+                    isDeleted = false
+                )
+            )
         } else {
-            budgetDao.upsert(BudgetEntity(categoryId = categoryId, yearMonth = yearMonth, limitAmount = limitAmount))
+            budgetDao.upsert(
+                BudgetEntity(
+                    categoryId = categoryId,
+                    yearMonth = yearMonth,
+                    limitAmount = limitAmount,
+                    updatedAt = now
+                )
+            )
         }
     }
 
-    suspend fun deleteBudget(budgetId: Long) = budgetDao.deleteById(budgetId)
+    suspend fun deleteBudget(budgetId: Long) = budgetDao.softDeleteById(budgetId, System.currentTimeMillis())
 
     // ---- Keyword learning ----
     fun observeKeywordRules(): Flow<List<KeywordRuleEntity>> = keywordRuleDao.observeAll()
@@ -509,12 +635,16 @@ class PocketBuddyRepository(
         val key = words.joinToString(" ")
         if (key.length > 32) return
 
-        val existing = keywordRuleDao.find(key, type)
+        val now = System.currentTimeMillis()
+        val existing = keywordRuleDao.findIncludingDeleted(key, type)
         if (existing != null) {
             keywordRuleDao.upsert(
                 existing.copy(
                     categoryId = categoryId,
-                    usageCount = existing.usageCount + 1
+                    usageCount = if (existing.isDeleted) 1 else existing.usageCount + 1,
+                    syncId = normalizeSyncId(existing.syncId),
+                    updatedAtMillis = now,
+                    isDeleted = false
                 )
             )
         } else {
@@ -523,7 +653,8 @@ class PocketBuddyRepository(
                     keyword = key,
                     categoryId = categoryId,
                     type = type,
-                    usageCount = 1
+                    usageCount = 1,
+                    updatedAtMillis = now
                 )
             )
         }
@@ -616,6 +747,7 @@ class PocketBuddyRepository(
         budgets: List<BudgetEntity>,
         keywordRules: List<KeywordRuleEntity>
     ) {
+        val now = System.currentTimeMillis()
         db.withTransaction {
             transactionItemDao.deleteAll()
             transactionDao.deleteAll()
@@ -624,12 +756,458 @@ class PocketBuddyRepository(
             categoryDao.deleteAll()
             accountDao.deleteAll()
 
-            if (accounts.isNotEmpty()) accountDao.insertAll(accounts)
-            if (categories.isNotEmpty()) categoryDao.insertAll(categories)
-            if (transactions.isNotEmpty()) transactionDao.insertAll(transactions)
-            if (items.isNotEmpty()) transactionItemDao.insertAll(items)
-            if (budgets.isNotEmpty()) budgetDao.insertAll(budgets)
-            if (keywordRules.isNotEmpty()) keywordRuleDao.insertAll(keywordRules)
+            if (accounts.isNotEmpty()) {
+                accountDao.insertAll(accounts.map {
+                    it.copy(
+                        syncId = normalizeSyncId(it.syncId),
+                        updatedAtMillis = if (it.updatedAtMillis > 0L) it.updatedAtMillis else now
+                    )
+                })
+            }
+            if (categories.isNotEmpty()) {
+                categoryDao.insertAll(categories.map {
+                    it.copy(
+                        syncId = normalizeSyncId(it.syncId),
+                        updatedAtMillis = if (it.updatedAtMillis > 0L) it.updatedAtMillis else now
+                    )
+                })
+            }
+            if (transactions.isNotEmpty()) {
+                transactionDao.insertAll(transactions.map {
+                    it.copy(
+                        syncId = normalizeSyncId(it.syncId),
+                        updatedAtMillis = if (it.updatedAtMillis > 0L) it.updatedAtMillis else now
+                    )
+                })
+            }
+            if (items.isNotEmpty()) {
+                transactionItemDao.insertAll(items.map {
+                    it.copy(
+                        syncId = normalizeSyncId(it.syncId),
+                        updatedAtMillis = if (it.updatedAtMillis > 0L) it.updatedAtMillis else now
+                    )
+                })
+            }
+            if (budgets.isNotEmpty()) {
+                budgetDao.insertAll(budgets.map {
+                    it.copy(
+                        syncId = normalizeSyncId(it.syncId),
+                        updatedAt = if (it.updatedAt > 0L) it.updatedAt else now
+                    )
+                })
+            }
+            if (keywordRules.isNotEmpty()) {
+                keywordRuleDao.insertAll(keywordRules.map {
+                    it.copy(
+                        syncId = normalizeSyncId(it.syncId),
+                        updatedAtMillis = if (it.updatedAtMillis > 0L) it.updatedAtMillis else now
+                    )
+                })
+            }
         }
     }
+
+    // ---- Two-Way Cloud Sync Helpers ----
+
+    /**
+     * Resets local financial tables back to a clean default seed when switching from one
+     * signed-in cloud user to a different user on the same device so records never leak across accounts.
+     */
+    suspend fun resetLocalFinancialDataToCleanSeed() {
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            transactionItemDao.deleteAll()
+            transactionDao.deleteAll()
+            budgetDao.deleteAll()
+            keywordRuleDao.deleteAll()
+            categoryDao.deleteAll()
+            accountDao.deleteAll()
+
+            accountDao.insertAll(
+                SeedData.defaultAccounts.map {
+                    it.copy(syncId = UUID.randomUUID().toString(), updatedAtMillis = now, isDeleted = false)
+                }
+            )
+            categoryDao.insertAll(
+                SeedData.defaultCategories.map {
+                    it.copy(syncId = UUID.randomUUID().toString(), updatedAtMillis = now, isDeleted = false)
+                }
+            )
+        }
+    }
+
+    override suspend fun isFreshEmptyLocalState(): Boolean {
+        val activeTxs = transactionDao.getAllOnce()
+        if (activeTxs.isNotEmpty()) return false
+        val activeBudgets = budgetDao.getAllOnce()
+        if (activeBudgets.isNotEmpty()) return false
+        val customCategories = categoryDao.getAllOnce().any { !it.isDefault }
+        if (customCategories) return false
+        val activeAccounts = accountDao.getAllOnce()
+        if (activeAccounts.isEmpty()) return true
+        return activeAccounts.size == 1 &&
+            activeAccounts[0].initialBalance == 0L &&
+            !activeAccounts[0].isArchived &&
+            (activeAccounts[0].name.equals("Tiền mặt", ignoreCase = true) ||
+                activeAccounts[0].name.equals("Cash", ignoreCase = true))
+    }
+
+    override suspend fun readLocalSyncSnapshot(): LocalSyncSnapshot {
+        return db.withTransaction {
+            val now = System.currentTimeMillis()
+            val accounts = accountDao.getAllIncludingDeleted().map { acc ->
+                if (isValidUuid(acc.syncId)) acc else acc.copy(syncId = UUID.randomUUID().toString(), updatedAtMillis = if (acc.updatedAtMillis > 0L) acc.updatedAtMillis else now).also { accountDao.update(it) }
+            }
+            val categories = categoryDao.getAllIncludingDeleted().map { cat ->
+                if (isValidUuid(cat.syncId)) cat else cat.copy(syncId = UUID.randomUUID().toString(), updatedAtMillis = if (cat.updatedAtMillis > 0L) cat.updatedAtMillis else now).also { categoryDao.update(it) }
+            }
+            val transactions = transactionDao.getAllIncludingDeleted().map { tx ->
+                if (isValidUuid(tx.syncId)) tx else tx.copy(syncId = UUID.randomUUID().toString(), updatedAtMillis = if (tx.updatedAtMillis > 0L) tx.updatedAtMillis else now).also { transactionDao.update(it) }
+            }
+            val items = transactionItemDao.getAllIncludingDeleted().map { li ->
+                if (isValidUuid(li.syncId)) li else li.copy(syncId = UUID.randomUUID().toString(), updatedAtMillis = if (li.updatedAtMillis > 0L) li.updatedAtMillis else now)
+            }
+            val budgets = budgetDao.getAllIncludingDeleted().map { b ->
+                if (isValidUuid(b.syncId)) b else b.copy(syncId = UUID.randomUUID().toString(), updatedAt = if (b.updatedAt > 0L) b.updatedAt else now).also { budgetDao.update(it) }
+            }
+            val rules = keywordRuleDao.getAllIncludingDeleted().map { k ->
+                if (isValidUuid(k.syncId)) k else k.copy(syncId = UUID.randomUUID().toString(), updatedAtMillis = if (k.updatedAtMillis > 0L) k.updatedAtMillis else now).also { keywordRuleDao.update(it) }
+            }
+            LocalSyncSnapshot(
+                accounts = accounts,
+                categories = categories,
+                transactions = transactions,
+                transactionItems = items,
+                budgets = budgets,
+                keywordRules = rules
+            )
+        }
+    }
+
+    /**
+     * Atomically applies remote server changes from POST /api/sync or GET /api/sync/pull
+     * into Room in topological FK order: Categories -> Accounts -> Transactions (+Items) -> Budgets -> KeywordRules.
+     */
+    override suspend fun applyCloudChanges(
+        changes: CloudSyncChanges,
+        replaceEmptySeededWallets: Boolean,
+        cleanLocalStampMillis: Long
+    ): Int {
+        if (changes.totalCount == 0) return 0
+        return db.withTransaction {
+            var applied = 0
+
+            // 1. Categories (adopt remote UUID onto matching local default category to avoid duplicates)
+            val localCategories = categoryDao.getAllIncludingDeleted().toMutableList()
+            val catBySyncId = localCategories.associateBy { it.syncId }.toMutableMap()
+            for (remote in changes.categories) {
+                val existingByUuid = catBySyncId[remote.id]
+                val matchedDefault = if (existingByUuid == null && remote.isDefault && !remote.isDeleted) {
+                    localCategories.firstOrNull { local ->
+                        local.isDefault &&
+                            !local.isDeleted &&
+                            local.type == remote.type &&
+                            FormatUtils.normalizeVietnamese(local.name) == FormatUtils.normalizeVietnamese(remote.name)
+                    }
+                } else {
+                    null
+                }
+                val target = existingByUuid ?: matchedDefault
+                if (target != null) {
+                    val updated = target.copy(
+                        name = remote.name,
+                        type = remote.type,
+                        iconKey = remote.iconKey,
+                        colorHex = remote.colorHex,
+                        isDefault = remote.isDefault,
+                        sortOrder = remote.sortOrder,
+                        syncId = remote.id,
+                        updatedAtMillis = cleanLocalStampMillis,
+                        isDeleted = remote.isDeleted
+                    )
+                    categoryDao.update(updated)
+                    catBySyncId.remove(target.syncId)
+                    catBySyncId[updated.syncId] = updated
+                    localCategories.replaceAll { if (it.id == updated.id) updated else it }
+                } else {
+                    val insertedId = categoryDao.insert(
+                        CategoryEntity(
+                            name = remote.name,
+                            type = remote.type,
+                            iconKey = remote.iconKey,
+                            colorHex = remote.colorHex,
+                            isDefault = remote.isDefault,
+                            sortOrder = remote.sortOrder,
+                            syncId = remote.id,
+                            updatedAtMillis = remote.updatedAtMillis,
+                            isDeleted = remote.isDeleted
+                        )
+                    )
+                    val inserted = categoryDao.getBySyncId(remote.id)
+                        ?: CategoryEntity(
+                            id = insertedId,
+                            name = remote.name,
+                            type = remote.type,
+                            iconKey = remote.iconKey,
+                            colorHex = remote.colorHex,
+                            isDefault = remote.isDefault,
+                            sortOrder = remote.sortOrder,
+                            syncId = remote.id,
+                            updatedAtMillis = remote.updatedAtMillis,
+                            isDeleted = remote.isDeleted
+                        )
+                    catBySyncId[inserted.syncId] = inserted
+                    localCategories.add(inserted)
+                }
+                applied++
+            }
+
+            // 2. Accounts
+            if (replaceEmptySeededWallets && changes.accounts.any { !it.isDeleted }) {
+                val remoteIds = changes.accounts.map { it.id }.toSet()
+                accountDao.getAllOnce().forEach { local ->
+                    if (local.syncId !in remoteIds && local.initialBalance == 0L) {
+                        accountDao.softDeleteById(local.id, System.currentTimeMillis())
+                    }
+                }
+            }
+            val accBySyncId = accountDao.getAllIncludingDeleted().associateBy { it.syncId }.toMutableMap()
+            for (remote in changes.accounts) {
+                val existing = accBySyncId[remote.id]
+                if (existing != null) {
+                    val updated = existing.copy(
+                        name = remote.name,
+                        type = remote.type,
+                        initialBalance = remote.initialBalance,
+                        currencyCode = remote.currencyCode.uppercase(),
+                        iconKey = remote.iconKey,
+                        colorHex = remote.colorHex,
+                        linkedPackageName = remote.linkedPackageName,
+                        isArchived = remote.isArchived,
+                        createdAt = remote.createdAt,
+                        updatedAtMillis = cleanLocalStampMillis,
+                        isDeleted = remote.isDeleted
+                    )
+                    accountDao.update(updated)
+                    accBySyncId[updated.syncId] = updated
+                } else {
+                    val insertedId = accountDao.insert(
+                        AccountEntity(
+                            name = remote.name,
+                            type = remote.type,
+                            initialBalance = remote.initialBalance,
+                            currencyCode = remote.currencyCode.uppercase(),
+                            iconKey = remote.iconKey,
+                            colorHex = remote.colorHex,
+                            linkedPackageName = remote.linkedPackageName,
+                            isArchived = remote.isArchived,
+                            createdAt = remote.createdAt,
+                            syncId = remote.id,
+                            updatedAtMillis = remote.updatedAtMillis,
+                            isDeleted = remote.isDeleted
+                        )
+                    )
+                    val inserted = accountDao.getBySyncId(remote.id)
+                        ?: AccountEntity(
+                            id = insertedId,
+                            name = remote.name,
+                            type = remote.type,
+                            initialBalance = remote.initialBalance,
+                            currencyCode = remote.currencyCode.uppercase(),
+                            iconKey = remote.iconKey,
+                            colorHex = remote.colorHex,
+                            linkedPackageName = remote.linkedPackageName,
+                            isArchived = remote.isArchived,
+                            createdAt = remote.createdAt,
+                            syncId = remote.id,
+                            updatedAtMillis = remote.updatedAtMillis,
+                            isDeleted = remote.isDeleted
+                        )
+                    accBySyncId[inserted.syncId] = inserted
+                }
+                applied++
+            }
+
+            // 3. Transactions + Items
+            val txBySyncId = transactionDao.getAllIncludingDeleted().associateBy { it.syncId }.toMutableMap()
+            for (remote in changes.transactions) {
+                val localAccountId = accBySyncId[remote.accountId]?.id ?: continue
+                val localToAccountId = remote.toAccountId?.let { accBySyncId[it]?.id }
+                val localCategoryId = remote.categoryId?.let { catBySyncId[it]?.id }
+                val existing = txBySyncId[remote.id]
+                val savedTxId = if (existing != null) {
+                    val updated = existing.copy(
+                        type = remote.type,
+                        amount = remote.amount,
+                        currencyCode = remote.currencyCode.uppercase(),
+                        accountId = localAccountId,
+                        toAccountId = localToAccountId,
+                        toAmount = remote.toAmount,
+                        categoryId = localCategoryId,
+                        merchantName = remote.merchantName,
+                        note = remote.note,
+                        transactionTimeMillis = remote.transactionTimeMillis,
+                        source = remote.source,
+                        createdAt = remote.createdAt,
+                        updatedAtMillis = cleanLocalStampMillis,
+                        isDeleted = remote.isDeleted
+                    )
+                    transactionDao.update(updated)
+                    txBySyncId[updated.syncId] = updated
+                    updated.id
+                } else {
+                    val insertedId = transactionDao.insert(
+                        TransactionEntity(
+                            type = remote.type,
+                            amount = remote.amount,
+                            currencyCode = remote.currencyCode.uppercase(),
+                            accountId = localAccountId,
+                            toAccountId = localToAccountId,
+                            toAmount = remote.toAmount,
+                            categoryId = localCategoryId,
+                            merchantName = remote.merchantName,
+                            note = remote.note,
+                            transactionTimeMillis = remote.transactionTimeMillis,
+                            source = remote.source,
+                            createdAt = remote.createdAt,
+                            syncId = remote.id,
+                            updatedAtMillis = remote.updatedAtMillis,
+                            isDeleted = remote.isDeleted
+                        )
+                    )
+                    val inserted = transactionDao.getBySyncId(remote.id)
+                    if (inserted != null) {
+                        txBySyncId[inserted.syncId] = inserted
+                        inserted.id
+                    } else {
+                        insertedId
+                    }
+                }
+
+                // Reconcile line items for this transaction
+                transactionItemDao.deleteByTransactionId(savedTxId)
+                if (!remote.isDeleted && remote.items.isNotEmpty()) {
+                    transactionItemDao.insertAll(
+                        remote.items.filter { !it.isDeleted }.map { li ->
+                            TransactionItemEntity(
+                                transactionId = savedTxId,
+                                itemName = li.itemName,
+                                quantity = li.quantity,
+                                unitPrice = li.unitPrice,
+                                lineTotal = li.lineTotal,
+                                syncId = li.id,
+                                updatedAtMillis = cleanLocalStampMillis,
+                                isDeleted = false
+                            )
+                        }
+                    )
+                }
+                applied++
+            }
+
+            // 4. Budgets (respecting SQLite unique index on (categoryId, yearMonth))
+            for (remote in changes.budgets) {
+                val localCatId = catBySyncId[remote.categoryId]?.id ?: continue
+                val existingByUuid = budgetDao.getBySyncId(remote.id)
+                val existingByKey = budgetDao.findIncludingDeleted(localCatId, remote.yearMonth)
+
+                if (existingByUuid != null) {
+                    if (existingByKey != null && existingByKey.id != existingByUuid.id) {
+                        budgetDao.deleteById(existingByKey.id)
+                    }
+                    budgetDao.update(
+                        existingByUuid.copy(
+                            categoryId = localCatId,
+                            yearMonth = remote.yearMonth,
+                            limitAmount = remote.limitAmount,
+                            updatedAt = cleanLocalStampMillis,
+                            isDeleted = remote.isDeleted
+                        )
+                    )
+                } else if (existingByKey != null) {
+                    if (!remote.isDeleted || existingByKey.isDeleted) {
+                        budgetDao.update(
+                            existingByKey.copy(
+                                limitAmount = remote.limitAmount,
+                                updatedAt = cleanLocalStampMillis,
+                                syncId = remote.id,
+                                isDeleted = remote.isDeleted
+                            )
+                        )
+                    }
+                } else {
+                    budgetDao.upsert(
+                        BudgetEntity(
+                            categoryId = localCatId,
+                            yearMonth = remote.yearMonth,
+                            limitAmount = remote.limitAmount,
+                            updatedAt = cleanLocalStampMillis,
+                            syncId = remote.id,
+                            isDeleted = remote.isDeleted
+                        )
+                    )
+                }
+                applied++
+            }
+
+            // 5. KeywordRules (respecting SQLite unique index on (keyword, type))
+            for (remote in changes.keywordRules) {
+                val localCatId = catBySyncId[remote.categoryId]?.id ?: continue
+                val normalizedKey = remote.keyword.trim().lowercase()
+                val existingByUuid = keywordRuleDao.getBySyncId(remote.id)
+                val existingByKey = keywordRuleDao.findIncludingDeleted(normalizedKey, remote.type)
+
+                if (existingByUuid != null) {
+                    if (existingByKey != null && existingByKey.id != existingByUuid.id) {
+                        keywordRuleDao.deleteById(existingByKey.id)
+                    }
+                    keywordRuleDao.update(
+                        existingByUuid.copy(
+                            keyword = normalizedKey,
+                            categoryId = localCatId,
+                            type = remote.type,
+                            usageCount = remote.usageCount,
+                            updatedAtMillis = cleanLocalStampMillis,
+                            isDeleted = remote.isDeleted
+                        )
+                    )
+                } else if (existingByKey != null) {
+                    if (!remote.isDeleted || existingByKey.isDeleted) {
+                        keywordRuleDao.update(
+                            existingByKey.copy(
+                                categoryId = localCatId,
+                                usageCount = remote.usageCount,
+                                syncId = remote.id,
+                                updatedAtMillis = cleanLocalStampMillis,
+                                isDeleted = remote.isDeleted
+                            )
+                        )
+                    }
+                } else {
+                    keywordRuleDao.upsert(
+                        KeywordRuleEntity(
+                            keyword = normalizedKey,
+                            categoryId = localCatId,
+                            type = remote.type,
+                            usageCount = remote.usageCount,
+                            syncId = remote.id,
+                            updatedAtMillis = cleanLocalStampMillis,
+                            isDeleted = remote.isDeleted
+                        )
+                    )
+                }
+                applied++
+            }
+
+            applied
+        }
+    }
+
+    private fun isValidUuid(value: String?): Boolean {
+        if (value.isNullOrBlank()) return false
+        return runCatching { UUID.fromString(value) }.isSuccess
+    }
+
+    private fun normalizeSyncId(value: String?): String =
+        if (isValidUuid(value)) value!! else UUID.randomUUID().toString()
 }
