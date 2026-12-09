@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
@@ -363,17 +364,19 @@ fun OnboardingScreen(
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = tr("Bỏ qua", "Skip"),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onSkip)
-                    .padding(vertical = 6.dp, horizontal = 2.dp)
-            )
+            if (step > 0 || onOpenAuth == null) {
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = tr("Bỏ qua", "Skip"),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onSkip)
+                        .padding(vertical = 6.dp, horizontal = 2.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(4.dp))
@@ -967,8 +970,47 @@ fun OnboardingScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Bottom Navigation / Aha Moment CTA
-        if (step < TOTAL_STEPS - 1) {
+        // Bottom Navigation / Login-First & Aha Moment CTA
+        if (step == 0 && onOpenAuth != null) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Button(
+                    onClick = { onOpenAuth(AuthMode.LOGIN) },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Login,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = tr("Đã có tài khoản? Đăng nhập", "Already have an account? Sign in"),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                OutlinedButton(
+                    onClick = { step += 1 },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                ) {
+                    Text(
+                        text = tr("Người mới · Bắt đầu thiết lập", "New here · Start setup"),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        } else if (step < TOTAL_STEPS - 1) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -1016,29 +1058,6 @@ fun OnboardingScreen(
                         )
                     }
                 }
-                if (step == 0 && onOpenAuth != null) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = tr("Đã có tài khoản?", "Already have an account?"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = tr(" Đăng nhập / Đăng ký", " Sign in / Sign up"),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onOpenAuth(AuthMode.LOGIN) }
-                                .padding(horizontal = 4.dp, vertical = 4.dp)
-                        )
-                    }
-                }
             }
         } else {
             // Final Ready-to-Go Footer with Aha Moment primary action!
@@ -1058,6 +1077,29 @@ fun OnboardingScreen(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
+                }
+                if (onOpenAuth != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = {
+                            finishOnboarding(openFirstTx = false)
+                            onOpenAuth(AuthMode.SIGN_UP)
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().height(46.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CloudSync,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = tr("Tạo tài khoản / Đăng nhập đồng bộ Cloud", "Sign up / Sign in for Cloud Sync"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(

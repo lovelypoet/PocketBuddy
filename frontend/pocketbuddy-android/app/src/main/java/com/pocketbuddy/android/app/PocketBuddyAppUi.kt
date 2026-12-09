@@ -1,5 +1,8 @@
 package com.pocketbuddy.android.app
 
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +58,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.facebook.CallbackManager
 import com.pocketbuddy.android.app.i18n.LocalAppLanguage
 import com.pocketbuddy.android.app.i18n.tr
 import com.pocketbuddy.android.domain.AppLanguage
@@ -70,9 +75,11 @@ import com.pocketbuddy.android.features.inbox.BankInboxScreen
 import com.pocketbuddy.android.features.onboarding.OnboardingScreen
 import com.pocketbuddy.android.features.overall.OverallScreen
 import com.pocketbuddy.android.features.settings.SettingsScreen
+import com.pocketbuddy.android.features.transactions.NoteImportSheet
 import com.pocketbuddy.android.features.transactions.ReceiptScannerSheet
 import com.pocketbuddy.android.features.transactions.TransactionEditorSheet
 import com.pocketbuddy.android.features.transactions.TransactionsScreen
+import com.pocketbuddy.android.services.SocialAuthHelper
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -100,7 +107,9 @@ private const val ROUTE_SETTINGS = "settings"
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PocketBuddyAppUi(
-    viewModel: PocketBuddyViewModel
+    viewModel: PocketBuddyViewModel,
+    sharedNoteText: String? = null,
+    onConsumeSharedNote: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -115,6 +124,10 @@ fun PocketBuddyAppUi(
     val exchangeRatesToVnd by viewModel.exchangeRatesToVnd.collectAsStateWithLifecycle()
     val exchangeRatesUpdatedAtMillis by viewModel.exchangeRatesUpdatedAtMillis.collectAsStateWithLifecycle()
     val isSyncingRates by viewModel.isSyncingRates.collectAsStateWithLifecycle()
+    val authSession by viewModel.authSession.collectAsStateWithLifecycle()
+    val lastCloudSyncAtMillis by viewModel.lastCloudSyncAtMillis.collectAsStateWithLifecycle()
+    val isAuthLoading by viewModel.isAuthLoading.collectAsStateWithLifecycle()
+    val authErrorMessage by viewModel.authErrorMessage.collectAsStateWithLifecycle()
     val selectedMonth by viewModel.selectedMonth.collectAsStateWithLifecycle()
     val overallPeriodMode by viewModel.overallPeriodMode.collectAsStateWithLifecycle()
     val selectedWeekStart by viewModel.selectedWeekStart.collectAsStateWithLifecycle()
@@ -147,68 +160,139 @@ fun PocketBuddyAppUi(
 
     var showTransactionSheet by remember { mutableStateOf(false) }
     var showReceiptScanner by remember { mutableStateOf(false) }
+    var showNoteImportSheet by remember { mutableStateOf(false) }
+    var noteImportInitialText by remember { mutableStateOf("") }
     var editingTransaction by remember { mutableStateOf<TransactionDetail?>(null) }
     var prefillQuickAdd by remember { mutableStateOf<QuickAddParseResult?>(null) }
     var prefillReceipt by remember { mutableStateOf<ReceiptParseResult?>(null) }
     var prefillDate by remember { mutableStateOf<LocalDate?>(null) }
     var authOverlayMode by remember { mutableStateOf<AuthMode?>(null) }
 
-    // Full-screen Login / Sign Up UI overlay (accessible from both Onboarding Step 1 and Settings; backend-ready)
+    LaunchedEffect(sharedNoteText) {
+        if (!sharedNoteText.isNullOrBlank()) {
+            noteImportInitialText = sharedNoteText
+            showNoteImportSheet = true
+            if (onboardingCompleted == false) {
+                viewModel.skipOnboarding()
+            }
+            onConsumeSharedNote()
+        }
+    }
+
+    // Full-screen Login / Sign Up UI overlay wired live to PocketBuddy.Api (/api/auth)
     if (authOverlayMode != null) {
         val authSnackbarHost = remember { SnackbarHostState() }
+        val context = LocalContext.current
+        val activity = remember(context) { context.findComponentActivity() }
+        val fbCallbackManager = remember { CallbackManager.Factory.create() }
         fun showAuthPreviewToast(vi: String, en: String) {
             coroutineScope.launch {
                 authSnackbarHost.showSnackbar(appLanguage.tr(vi, en))
             }
         }
+        fun finishAuthSuccess() {
+            authOverlayMode = null
+        }
         Box(modifier = Modifier.fillMaxSize()) {
             AuthScreen(
                 initialMode = authOverlayMode!!,
+                isLoading = isAuthLoading,
+                serverError = authErrorMessage,
+                onClearServerError = viewModel::clearAuthError,
                 onLanguageChange = viewModel::setAppLanguage,
-                onBack = { authOverlayMode = null },
+                onBack = {
+                    viewModel.clearAuthError()
+                    authOverlayMode = null
+                },
                 onContinueOffline = {
+                    viewModel.clearAuthError()
                     authOverlayMode = null
                     if (onboardingCompleted == false) {
                         viewModel.skipOnboarding()
                     }
                 },
-                onPhoneLogin = { payload ->
+                onPhoneLogin = {
                     showAuthPreviewToast(
-                        "Đăng nhập SĐT ${payload.dialCode} ${payload.phoneNumber} sẽ hoạt động khi bật đồng bộ đám mây",
-                        "Phone sign-in will activate once cloud sync is enabled"
+                        "Đăng nhập bằng SĐT đang được phát triển — hãy dùng tab Email nhé!",
+                        "Phone sign-in is coming soon — please use the Email tab!"
                     )
                 },
                 onEmailLogin = { payload ->
-                    showAuthPreviewToast(
-                        "Đăng nhập ${payload.email} sẽ hoạt động khi bật đồng bộ đám mây",
-                        "Email sign-in will activate once cloud sync is enabled"
+                    viewModel.loginWithEmail(
+                        email = payload.email,
+                        password = payload.password,
+                        onSuccess = ::finishAuthSuccess
                     )
                 },
                 onSignUp = { payload ->
-                    showAuthPreviewToast(
-                        "Tài khoản ${payload.fullName} sẽ được tạo khi kết nối dịch vụ đám mây",
-                        "Account creation will activate once cloud sync is enabled"
+                    viewModel.registerWithEmail(
+                        fullName = payload.fullName,
+                        email = payload.email,
+                        password = payload.password,
+                        onSuccess = ::finishAuthSuccess
                     )
                 },
-                onSocialLogin = { provider, activeMode ->
-                    val providerLabel = if (provider == SocialAuthProvider.FACEBOOK) "Facebook" else "Gmail"
-                    val actionVi = if (activeMode == AuthMode.LOGIN) "Đăng nhập" else "Đăng ký"
-                    val actionEn = if (activeMode == AuthMode.LOGIN) "sign-in" else "sign-up"
+                onSocialLogin = { provider, _ ->
+                    val hostActivity = activity
+                    if (hostActivity == null) {
+                        showAuthPreviewToast(
+                            "Không thể mở cửa sổ đăng nhập trên màn hình này.",
+                            "Unable to launch sign-in from this screen."
+                        )
+                    } else {
+                        viewModel.clearAuthError()
+                        when (provider) {
+                            SocialAuthProvider.GMAIL -> {
+                                coroutineScope.launch {
+                                    SocialAuthHelper.requestGoogleIdToken(hostActivity, appLanguage).fold(
+                                        onSuccess = { idToken ->
+                                            viewModel.loginWithGoogleIdToken(
+                                                idToken = idToken,
+                                                onSuccess = ::finishAuthSuccess
+                                            )
+                                        },
+                                        onFailure = { err ->
+                                            viewModel.setAuthError(
+                                                err.message ?: appLanguage.tr("Đăng nhập Google thất bại.", "Google sign-in failed.")
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                            SocialAuthProvider.FACEBOOK -> {
+                                SocialAuthHelper.requestFacebookAccessToken(
+                                    activity = hostActivity,
+                                    callbackManager = fbCallbackManager,
+                                    lang = appLanguage
+                                ) { tokenResult ->
+                                    tokenResult.fold(
+                                        onSuccess = { accessToken ->
+                                            viewModel.loginWithFacebookAccessToken(
+                                                accessToken = accessToken,
+                                                onSuccess = ::finishAuthSuccess
+                                            )
+                                        },
+                                        onFailure = { err ->
+                                            viewModel.setAuthError(
+                                                err.message ?: appLanguage.tr("Đăng nhập Facebook thất bại.", "Facebook login failed.")
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                onVerifyOtp = { _, _, _ ->
                     showAuthPreviewToast(
-                        "$actionVi $providerLabel sẽ hoạt động khi bật đồng bộ đám mây",
-                        "$providerLabel $actionEn will activate once cloud sync is enabled"
+                        "Xác thực OTP SMS đang được phát triển — hãy dùng tab Email nhé!",
+                        "SMS OTP verification is coming soon — please use the Email tab!"
                     )
                 },
-                onVerifyOtp = { dial, phone, code ->
+                onRequestPasswordReset = { _ ->
                     showAuthPreviewToast(
-                        "Đã nhận mã $code cho $dial $phone · Chờ kết nối xác thực đám mây",
-                        "Code $code received for $dial $phone · Waiting for cloud sync"
-                    )
-                },
-                onRequestPasswordReset = { contact ->
-                    showAuthPreviewToast(
-                        "Yêu cầu đặt lại mật khẩu cho $contact sẽ được gửi khi bật dịch vụ đám mây",
-                        "Password reset for $contact will activate once cloud sync is enabled"
+                        "Tính năng đặt lại mật khẩu qua Email sẽ sớm mở trên máy chủ.",
+                        "Email password reset will be enabled on the server soon."
                     )
                 }
             )
@@ -253,7 +337,7 @@ fun PocketBuddyAppUi(
                 initialGoals = financialGoals,
                 initialCycleStartDay = cycleStartDay,
                 existingAccounts = onboardingExistingAccounts,
-                onOpenAuth = { mode -> authOverlayMode = mode },
+                onOpenAuth = if (authSession == null) { mode -> authOverlayMode = mode } else null,
                 onFinish = { name, goals, cycleDay, currency, wallets, enableNoti, openFirstTx ->
                     viewModel.completeOnboarding(
                         userName = name,
@@ -450,6 +534,10 @@ fun PocketBuddyAppUi(
                             showTransactionSheet = true
                         },
                         onOpenReceiptScanner = { showReceiptScanner = true },
+                        onOpenNoteImport = {
+                            noteImportInitialText = ""
+                            showNoteImportSheet = true
+                        },
                         onShowMessage = { msg ->
                             coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                         },
@@ -531,6 +619,10 @@ fun PocketBuddyAppUi(
                             prefillReceipt = null
                             prefillDate = null
                             showTransactionSheet = true
+                        },
+                        onOpenNoteImport = {
+                            noteImportInitialText = ""
+                            showNoteImportSheet = true
                         }
                     )
                 }
@@ -585,6 +677,9 @@ fun PocketBuddyAppUi(
                         exchangeRatesToVnd = exchangeRatesToVnd,
                         exchangeRatesUpdatedAtMillis = exchangeRatesUpdatedAtMillis,
                         isSyncingRates = isSyncingRates,
+                        authSession = authSession,
+                        lastCloudSyncAtMillis = lastCloudSyncAtMillis,
+                        isAuthLoading = isAuthLoading,
                         bankListenerEnabled = bankListenerEnabled,
                         debugLogEnabled = debugLogEnabled,
                         categories = categories,
@@ -605,7 +700,12 @@ fun PocketBuddyAppUi(
                             navController.popBackStack()
                             viewModel.reopenOnboarding()
                         },
-                        onOpenAuth = { mode -> authOverlayMode = mode },
+                        onOpenAuth = { mode ->
+                            viewModel.clearAuthError()
+                            authOverlayMode = mode
+                        },
+                        onSyncCloudProfile = { viewModel.syncCloudProfile(silent = false) },
+                        onLogout = viewModel::logout,
                         onShowMessage = { msg ->
                             coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                         }
@@ -685,4 +785,29 @@ fun PocketBuddyAppUi(
             onDismiss = { showReceiptScanner = false }
         )
     }
+
+    if (showNoteImportSheet) {
+        NoteImportSheet(
+            initialText = noteImportInitialText,
+            accounts = accountsWithBalances.map { it.account },
+            categories = categories,
+            baseCurrency = baseCurrency,
+            onParseText = viewModel::parseNoteBulkImport,
+            onCreateCurrencyWallet = viewModel::createQuickCurrencyWallet,
+            onCommitImport = viewModel::saveNoteImportBatch,
+            onShowMessage = { msg ->
+                coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+            },
+            onDismiss = {
+                showNoteImportSheet = false
+                noteImportInitialText = ""
+            }
+        )
+    }
+}
+
+private tailrec fun Context.findComponentActivity(): ComponentActivity? = when (this) {
+    is ComponentActivity -> this
+    is ContextWrapper -> baseContext.findComponentActivity()
+    else -> null
 }

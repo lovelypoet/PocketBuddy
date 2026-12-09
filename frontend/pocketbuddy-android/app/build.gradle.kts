@@ -1,8 +1,17 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+}
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
 }
 
 android {
@@ -15,6 +24,31 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+
+        val apiBaseUrl = (project.findProperty("API_BASE_URL") as? String)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: "https://pocketbuddy-api-vuns.onrender.com"
+        val googleWebClientId = (project.findProperty("GOOGLE_WEB_CLIENT_ID") as? String)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: localProps.getProperty("google.webClientId")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: "997925479962-0iugnd5499ga22tcnrojbrthgah83hu3.apps.googleusercontent.com"
+        val facebookAppId = (project.findProperty("FACEBOOK_APP_ID") as? String)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: localProps.getProperty("facebook.appId")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: "1689222949281723"
+        val facebookClientToken = (project.findProperty("FACEBOOK_CLIENT_TOKEN") as? String)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: localProps.getProperty("facebook.clientToken")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: ""
+
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
+        buildConfigField("String", "FACEBOOK_APP_ID", "\"$facebookAppId\"")
+        buildConfigField("String", "FACEBOOK_CLIENT_TOKEN", "\"$facebookClientToken\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -80,6 +114,10 @@ dependencies {
     implementation(libs.gson)
     implementation(libs.mlkit.text.recognition)
     implementation(libs.mlkit.document.scanner)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
+    implementation(libs.facebook.login)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

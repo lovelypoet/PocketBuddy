@@ -20,19 +20,25 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AccountDao {
-    @Query("SELECT * FROM accounts WHERE isArchived = 0 ORDER BY id ASC")
+    @Query("SELECT * FROM accounts WHERE isArchived = 0 AND isDeleted = 0 ORDER BY id ASC")
     fun observeActiveAccounts(): Flow<List<AccountEntity>>
 
-    @Query("SELECT * FROM accounts ORDER BY id ASC")
+    @Query("SELECT * FROM accounts WHERE isDeleted = 0 ORDER BY id ASC")
     suspend fun getAllOnce(): List<AccountEntity>
 
-    @Query("SELECT * FROM accounts WHERE id = :id LIMIT 1")
+    @Query("SELECT * FROM accounts ORDER BY id ASC")
+    suspend fun getAllIncludingDeleted(): List<AccountEntity>
+
+    @Query("SELECT * FROM accounts WHERE id = :id AND isDeleted = 0 LIMIT 1")
     suspend fun getById(id: Long): AccountEntity?
 
-    @Query("SELECT * FROM accounts WHERE linkedPackageName = :packageName AND isArchived = 0 LIMIT 1")
+    @Query("SELECT * FROM accounts WHERE syncId = :syncId LIMIT 1")
+    suspend fun getBySyncId(syncId: String): AccountEntity?
+
+    @Query("SELECT * FROM accounts WHERE linkedPackageName = :packageName AND isArchived = 0 AND isDeleted = 0 LIMIT 1")
     suspend fun findByLinkedPackage(packageName: String): AccountEntity?
 
-    @Query("SELECT COUNT(*) FROM accounts")
+    @Query("SELECT COUNT(*) FROM accounts WHERE isDeleted = 0")
     suspend fun count(): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -44,8 +50,11 @@ interface AccountDao {
     @Update
     suspend fun update(account: AccountEntity)
 
-    @Query("UPDATE accounts SET isArchived = 1 WHERE id = :id")
-    suspend fun archive(id: Long)
+    @Query("UPDATE accounts SET isArchived = 1, updatedAtMillis = :updatedAtMillis WHERE id = :id")
+    suspend fun archive(id: Long, updatedAtMillis: Long = System.currentTimeMillis())
+
+    @Query("UPDATE accounts SET isDeleted = 1, updatedAtMillis = :updatedAtMillis WHERE id = :id")
+    suspend fun softDeleteById(id: Long, updatedAtMillis: Long = System.currentTimeMillis())
 
     @Query("DELETE FROM accounts")
     suspend fun deleteAll()
@@ -53,19 +62,25 @@ interface AccountDao {
 
 @Dao
 interface CategoryDao {
-    @Query("SELECT * FROM categories ORDER BY type ASC, sortOrder ASC, name ASC")
+    @Query("SELECT * FROM categories WHERE isDeleted = 0 ORDER BY type ASC, sortOrder ASC, name ASC")
     fun observeAll(): Flow<List<CategoryEntity>>
 
-    @Query("SELECT * FROM categories WHERE type = :type ORDER BY sortOrder ASC, name ASC")
+    @Query("SELECT * FROM categories WHERE type = :type AND isDeleted = 0 ORDER BY sortOrder ASC, name ASC")
     fun observeByType(type: TransactionType): Flow<List<CategoryEntity>>
 
-    @Query("SELECT * FROM categories ORDER BY type ASC, sortOrder ASC, name ASC")
+    @Query("SELECT * FROM categories WHERE isDeleted = 0 ORDER BY type ASC, sortOrder ASC, name ASC")
     suspend fun getAllOnce(): List<CategoryEntity>
 
-    @Query("SELECT * FROM categories WHERE id = :id LIMIT 1")
+    @Query("SELECT * FROM categories ORDER BY type ASC, sortOrder ASC, name ASC")
+    suspend fun getAllIncludingDeleted(): List<CategoryEntity>
+
+    @Query("SELECT * FROM categories WHERE id = :id AND isDeleted = 0 LIMIT 1")
     suspend fun getById(id: Long): CategoryEntity?
 
-    @Query("SELECT COUNT(*) FROM categories")
+    @Query("SELECT * FROM categories WHERE syncId = :syncId LIMIT 1")
+    suspend fun getBySyncId(syncId: String): CategoryEntity?
+
+    @Query("SELECT COUNT(*) FROM categories WHERE isDeleted = 0")
     suspend fun count(): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -77,6 +92,9 @@ interface CategoryDao {
     @Update
     suspend fun update(category: CategoryEntity)
 
+    @Query("UPDATE categories SET isDeleted = 1, updatedAtMillis = :updatedAtMillis WHERE id = :id")
+    suspend fun softDeleteById(id: Long, updatedAtMillis: Long = System.currentTimeMillis())
+
     @Delete
     suspend fun delete(category: CategoryEntity)
 
@@ -86,17 +104,23 @@ interface CategoryDao {
 
 @Dao
 interface TransactionDao {
-    @Query("SELECT * FROM transactions ORDER BY transactionTimeMillis DESC, id DESC")
+    @Query("SELECT * FROM transactions WHERE isDeleted = 0 ORDER BY transactionTimeMillis DESC, id DESC")
     fun observeAll(): Flow<List<TransactionEntity>>
 
-    @Query("SELECT * FROM transactions WHERE transactionTimeMillis >= :startMillis AND transactionTimeMillis < :endMillis ORDER BY transactionTimeMillis DESC, id DESC")
+    @Query("SELECT * FROM transactions WHERE isDeleted = 0 AND transactionTimeMillis >= :startMillis AND transactionTimeMillis < :endMillis ORDER BY transactionTimeMillis DESC, id DESC")
     fun observeInRange(startMillis: Long, endMillis: Long): Flow<List<TransactionEntity>>
 
-    @Query("SELECT * FROM transactions ORDER BY transactionTimeMillis DESC, id DESC")
+    @Query("SELECT * FROM transactions WHERE isDeleted = 0 ORDER BY transactionTimeMillis DESC, id DESC")
     suspend fun getAllOnce(): List<TransactionEntity>
 
-    @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
+    @Query("SELECT * FROM transactions ORDER BY transactionTimeMillis DESC, id DESC")
+    suspend fun getAllIncludingDeleted(): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE id = :id AND isDeleted = 0 LIMIT 1")
     suspend fun getById(id: Long): TransactionEntity?
+
+    @Query("SELECT * FROM transactions WHERE syncId = :syncId LIMIT 1")
+    suspend fun getBySyncId(syncId: String): TransactionEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(transaction: TransactionEntity): Long
@@ -107,6 +131,9 @@ interface TransactionDao {
     @Update
     suspend fun update(transaction: TransactionEntity)
 
+    @Query("UPDATE transactions SET isDeleted = 1, updatedAtMillis = :updatedAtMillis WHERE id = :id")
+    suspend fun softDeleteById(id: Long, updatedAtMillis: Long = System.currentTimeMillis())
+
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteById(id: Long)
 
@@ -116,17 +143,23 @@ interface TransactionDao {
 
 @Dao
 interface TransactionItemDao {
-    @Query("SELECT * FROM transaction_items ORDER BY id ASC")
+    @Query("SELECT * FROM transaction_items WHERE isDeleted = 0 ORDER BY id ASC")
     fun observeAll(): Flow<List<TransactionItemEntity>>
 
-    @Query("SELECT * FROM transaction_items WHERE transactionId = :transactionId ORDER BY id ASC")
+    @Query("SELECT * FROM transaction_items WHERE transactionId = :transactionId AND isDeleted = 0 ORDER BY id ASC")
     suspend fun getByTransactionId(transactionId: Long): List<TransactionItemEntity>
 
-    @Query("SELECT * FROM transaction_items ORDER BY id ASC")
+    @Query("SELECT * FROM transaction_items WHERE isDeleted = 0 ORDER BY id ASC")
     suspend fun getAllOnce(): List<TransactionItemEntity>
+
+    @Query("SELECT * FROM transaction_items ORDER BY id ASC")
+    suspend fun getAllIncludingDeleted(): List<TransactionItemEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<TransactionItemEntity>)
+
+    @Query("UPDATE transaction_items SET isDeleted = 1, updatedAtMillis = :updatedAtMillis WHERE transactionId = :transactionId")
+    suspend fun softDeleteByTransactionId(transactionId: Long, updatedAtMillis: Long = System.currentTimeMillis())
 
     @Query("DELETE FROM transaction_items WHERE transactionId = :transactionId")
     suspend fun deleteByTransactionId(transactionId: Long)
@@ -137,20 +170,35 @@ interface TransactionItemDao {
 
 @Dao
 interface BudgetDao {
-    @Query("SELECT * FROM budgets WHERE yearMonth = :yearMonth ORDER BY id ASC")
+    @Query("SELECT * FROM budgets WHERE yearMonth = :yearMonth AND isDeleted = 0 ORDER BY id ASC")
     fun observeForMonth(yearMonth: String): Flow<List<BudgetEntity>>
 
-    @Query("SELECT * FROM budgets ORDER BY yearMonth DESC, id ASC")
+    @Query("SELECT * FROM budgets WHERE isDeleted = 0 ORDER BY yearMonth DESC, id ASC")
     suspend fun getAllOnce(): List<BudgetEntity>
 
+    @Query("SELECT * FROM budgets ORDER BY yearMonth DESC, id ASC")
+    suspend fun getAllIncludingDeleted(): List<BudgetEntity>
+
     @Query("SELECT * FROM budgets WHERE categoryId = :categoryId AND yearMonth = :yearMonth LIMIT 1")
+    suspend fun findIncludingDeleted(categoryId: Long, yearMonth: String): BudgetEntity?
+
+    @Query("SELECT * FROM budgets WHERE categoryId = :categoryId AND yearMonth = :yearMonth AND isDeleted = 0 LIMIT 1")
     suspend fun find(categoryId: Long, yearMonth: String): BudgetEntity?
+
+    @Query("SELECT * FROM budgets WHERE syncId = :syncId LIMIT 1")
+    suspend fun getBySyncId(syncId: String): BudgetEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(budget: BudgetEntity): Long
 
+    @Update
+    suspend fun update(budget: BudgetEntity)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(budgets: List<BudgetEntity>)
+
+    @Query("UPDATE budgets SET isDeleted = 1, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun softDeleteById(id: Long, updatedAt: Long = System.currentTimeMillis())
 
     @Query("DELETE FROM budgets WHERE id = :id")
     suspend fun deleteById(id: Long)
@@ -200,20 +248,38 @@ interface NotificationDebugLogDao {
 
 @Dao
 interface KeywordRuleDao {
-    @Query("SELECT * FROM keyword_rules ORDER BY usageCount DESC")
+    @Query("SELECT * FROM keyword_rules WHERE isDeleted = 0 ORDER BY usageCount DESC")
     fun observeAll(): Flow<List<KeywordRuleEntity>>
 
-    @Query("SELECT * FROM keyword_rules ORDER BY usageCount DESC")
+    @Query("SELECT * FROM keyword_rules WHERE isDeleted = 0 ORDER BY usageCount DESC")
     suspend fun getAllOnce(): List<KeywordRuleEntity>
 
+    @Query("SELECT * FROM keyword_rules ORDER BY usageCount DESC")
+    suspend fun getAllIncludingDeleted(): List<KeywordRuleEntity>
+
     @Query("SELECT * FROM keyword_rules WHERE keyword = :keyword AND type = :type LIMIT 1")
+    suspend fun findIncludingDeleted(keyword: String, type: TransactionType): KeywordRuleEntity?
+
+    @Query("SELECT * FROM keyword_rules WHERE keyword = :keyword AND type = :type AND isDeleted = 0 LIMIT 1")
     suspend fun find(keyword: String, type: TransactionType): KeywordRuleEntity?
+
+    @Query("SELECT * FROM keyword_rules WHERE syncId = :syncId LIMIT 1")
+    suspend fun getBySyncId(syncId: String): KeywordRuleEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(rule: KeywordRuleEntity): Long
 
+    @Update
+    suspend fun update(rule: KeywordRuleEntity)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(rules: List<KeywordRuleEntity>)
+
+    @Query("UPDATE keyword_rules SET isDeleted = 1, updatedAtMillis = :updatedAtMillis WHERE id = :id")
+    suspend fun softDeleteById(id: Long, updatedAtMillis: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM keyword_rules WHERE id = :id")
+    suspend fun deleteById(id: Long)
 
     @Query("DELETE FROM keyword_rules")
     suspend fun deleteAll()

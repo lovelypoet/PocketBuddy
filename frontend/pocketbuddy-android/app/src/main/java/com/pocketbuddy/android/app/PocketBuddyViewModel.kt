@@ -28,15 +28,25 @@ import com.pocketbuddy.android.domain.model.TransactionEntity
 import com.pocketbuddy.android.domain.model.TransactionItemEntity
 import com.pocketbuddy.android.domain.model.TransactionSource
 import com.pocketbuddy.android.domain.model.TransactionType
+import com.pocketbuddy.android.domain.parser.NoteBulkImportParser
+import com.pocketbuddy.android.domain.parser.NoteBulkParseResult
 import com.pocketbuddy.android.domain.parser.OcrTextLine
 import com.pocketbuddy.android.domain.parser.QuickAddParseResult
 import com.pocketbuddy.android.domain.parser.ReceiptOcrParser
 import com.pocketbuddy.android.domain.parser.ReceiptParseResult
 import com.pocketbuddy.android.domain.parser.VietnameseQuickAddParser
+import com.pocketbuddy.android.features.transactions.NoteImportCommitItem
+import com.pocketbuddy.android.services.AuthApiException
+import com.pocketbuddy.android.services.AuthApiService
+import com.pocketbuddy.android.services.AuthSession
 import com.pocketbuddy.android.services.BackupPreview
+import com.pocketbuddy.android.services.CloudProfilePush
+import com.pocketbuddy.android.services.CloudSyncService
 import com.pocketbuddy.android.services.ExchangeRateSyncService
 import com.pocketbuddy.android.services.NotificationIngestionReport
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -60,6 +70,7 @@ class PocketBuddyViewModel(
 
     private val repository = container.repository
     private val preferences = container.preferencesStore
+    private val cloudSyncService = container.cloudSyncService
 
     private val _selectedMonth = MutableStateFlow(FormatUtils.currentYearMonth())
     val selectedMonth: StateFlow<YearMonth> = _selectedMonth.asStateFlow()
@@ -91,8 +102,25 @@ class PocketBuddyViewModel(
     private val _isSyncingRates = MutableStateFlow(false)
     val isSyncingRates: StateFlow<Boolean> = _isSyncingRates.asStateFlow()
 
+    val authSession: StateFlow<AuthSession?> = preferences.authSession
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val lastCloudSyncAtMillis: StateFlow<Long> = preferences.lastCloudSyncAtMillis
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+
+    private val _isAuthLoading = MutableStateFlow(false)
+    val isAuthLoading: StateFlow<Boolean> = _isAuthLoading.asStateFlow()
+
+    private val _authErrorMessage = MutableStateFlow<String?>(null)
+    val authErrorMessage: StateFlow<String?> = _authErrorMessage.asStateFlow()
+
+    private var backgroundSyncJob: Job? = null
+    private var isCloudSyncRunning = false
+    private var pendingBackgroundSync = false
+
     init {
         autoSyncExchangeRatesIfStale()
+        autoRefreshAuthSessionIfNeeded()
     }
 
     val onboardingCompleted: StateFlow<Boolean?> = preferences.onboardingCompleted
@@ -356,6 +384,7 @@ class PocketBuddyViewModel(
                 repository.applyOnboardingWallets(wallets)
             }
             preferences.setOnboardingCompleted(true)
+            scheduleBackgroundCloudSync()
             val greeting = userName.trim().takeIf { it.isNotEmpty() }
             val lang = appLanguage.value
             _snackbarMessages.tryEmit(
@@ -406,6 +435,84 @@ class PocketBuddyViewModel(
         )
     }
 
+    fun parseNoteBulkImport(rawText: String): NoteBulkParseResult {
+        return NoteBulkImportParser.parse(
+            rawText = rawText,
+            categories = categories.value,
+            accounts = accountsWithBalances.value.map { it.account },
+            learnedRules = keywordRules.value,
+            history = transactions.value,
+            defaultCurrency = baseCurrency.value
+        )
+    }
+
+    fun createQuickCurrencyWallet(
+        currencyCode: String,
+        onCreated: (Long) -> Unit = {}
+    ) {
+        val code = SupportedCurrencies.of(currencyCode).code
+        viewModelScope.launch {
+            val lang = appLanguage.value
+            val walletName = lang.tr("Ví $code", "$code Wallet")
+            val newId = repository.saveAccount(
+                AccountEntity(
+                    name = walletName,
+                    type = AccountType.BANK,
+                    currencyCode = code,
+                    initialBalance = 0L,
+                    iconKey = "account_balance",
+                    colorHex = 0xFF1565C0
+                )
+            )
+            _snackbarMessages.tryEmit(
+                lang.tr("Đã tạo nhanh $walletName", "Created $walletName")
+            )
+            scheduleBackgroundCloudSync()
+            onCreated(newId)
+        }
+    }
+
+    fun saveNoteImportBatch(items: List<NoteImportCommitItem>) {
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            val accountMap = accountsWithBalances.value.associate { it.account.id to it.account }
+            val fallbackAccount = accountsWithBalances.value.firstOrNull()?.account ?: return@launch
+            val rates = exchangeRatesToVnd.value
+
+            val entities = items.map { item ->
+                val targetAccount = accountMap[item.accountId] ?: fallbackAccount
+                val amountInAccountCurrency = if (item.currencyCode.equals(targetAccount.currencyCode, ignoreCase = true)) {
+                    item.amountMinor
+                } else {
+                    CurrencyConverter.convert(
+                        amountMinor = item.amountMinor,
+                        fromCode = item.currencyCode,
+                        toCode = targetAccount.currencyCode,
+                        ratesToVnd = rates
+                    )
+                }
+                TransactionEntity(
+                    type = item.type,
+                    amount = amountInAccountCurrency,
+                    currencyCode = targetAccount.currencyCode,
+                    accountId = targetAccount.id,
+                    categoryId = item.categoryId,
+                    note = item.note.trim().takeIf { it.isNotEmpty() },
+                    transactionTimeMillis = item.transactionTimeMillis,
+                    source = TransactionSource.QUICK_TEXT
+                )
+            }
+            val savedCount = repository.saveTransactionsBatch(entities, learnKeywords = true)
+            _snackbarMessages.tryEmit(
+                appLanguage.value.tr(
+                    "Đã nhập $savedCount giao dịch từ ghi chú!",
+                    "Imported $savedCount transactions from note!"
+                )
+            )
+            scheduleBackgroundCloudSync()
+        }
+    }
+
     fun saveQuickAdd(parsed: QuickAddParseResult) {
         val rawAmount = parsed.amount ?: return
         val account = parsed.suggestedAccount ?: accountsWithBalances.value.firstOrNull()?.account ?: return
@@ -448,6 +555,7 @@ class PocketBuddyViewModel(
                     "Saved: ${parsed.note} ($formattedAmt)"
                 )
             )
+            scheduleBackgroundCloudSync()
         }
     }
 
@@ -490,6 +598,7 @@ class PocketBuddyViewModel(
                 if (existingId == 0L) lang.tr("Đã thêm giao dịch", "Transaction added")
                 else lang.tr("Đã cập nhật giao dịch", "Transaction updated")
             )
+            scheduleBackgroundCloudSync()
         }
     }
 
@@ -502,6 +611,7 @@ class PocketBuddyViewModel(
                     "Transaction deleted"
                 )
             )
+            scheduleBackgroundCloudSync()
         }
     }
 
@@ -539,6 +649,7 @@ class PocketBuddyViewModel(
                 if (existingId == 0L) lang.tr("Đã thêm ví $trimmed", "Added wallet $trimmed")
                 else lang.tr("Đã cập nhật ví $trimmed", "Updated wallet $trimmed")
             )
+            scheduleBackgroundCloudSync()
         }
     }
 
@@ -546,6 +657,7 @@ class PocketBuddyViewModel(
         viewModelScope.launch {
             repository.archiveAccount(id)
             _snackbarMessages.tryEmit(appLanguage.value.tr("Đã lưu trữ ví", "Wallet archived"))
+            scheduleBackgroundCloudSync()
         }
     }
 
@@ -573,6 +685,7 @@ class PocketBuddyViewModel(
                         "Reconciled $accountName to $formattedTarget"
                     )
                 )
+                scheduleBackgroundCloudSync()
             } else {
                 _snackbarMessages.tryEmit(
                     lang.tr("Số dư ví $accountName đã khớp", "$accountName balance is already matched")
@@ -613,6 +726,7 @@ class PocketBuddyViewModel(
                 if (existing == null) lang.tr("Đã thêm danh mục \"$trimmed\"", "Added category \"$trimmed\"")
                 else lang.tr("Đã cập nhật danh mục \"$trimmed\"", "Updated category \"$trimmed\"")
             )
+            scheduleBackgroundCloudSync()
         }
     }
 
@@ -622,6 +736,7 @@ class PocketBuddyViewModel(
             _snackbarMessages.tryEmit(
                 appLanguage.value.tr("Đã xóa danh mục \"${category.name}\"", "Deleted category \"${category.name}\"")
             )
+            scheduleBackgroundCloudSync()
         }
     }
 
@@ -630,6 +745,7 @@ class PocketBuddyViewModel(
         viewModelScope.launch {
             repository.upsertBudget(categoryId, ym, limitAmount)
             _snackbarMessages.tryEmit(appLanguage.value.tr("Đã lưu ngân sách tháng", "Monthly budget saved"))
+            scheduleBackgroundCloudSync()
         }
     }
 
@@ -637,6 +753,7 @@ class PocketBuddyViewModel(
         viewModelScope.launch {
             repository.deleteBudget(budgetId)
             _snackbarMessages.tryEmit(appLanguage.value.tr("Đã xóa ngân sách", "Budget deleted"))
+            scheduleBackgroundCloudSync()
         }
     }
 
@@ -665,6 +782,7 @@ class PocketBuddyViewModel(
                     "Approved ${CurrencyConverter.formatMoney(pending.parsedAmount, pending.currencyCode)}"
                 )
             )
+            scheduleBackgroundCloudSync()
         }
     }
 
@@ -718,6 +836,7 @@ class PocketBuddyViewModel(
             _snackbarMessages.tryEmit(
                 appLanguage.value.tr("Đã đổi tiền tệ chính sang $code", "Primary currency changed to $code")
             )
+            scheduleBackgroundCloudSync()
         }
     }
 
@@ -792,6 +911,367 @@ class PocketBuddyViewModel(
                 cycleStartDay = cycleStartDay
             )
             _snackbarMessages.tryEmit(appLanguage.value.tr("Đã cập nhật hồ sơ cá nhân", "Profile updated"))
+            scheduleBackgroundCloudSync()
+        }
+    }
+
+    fun clearAuthError() {
+        _authErrorMessage.value = null
+    }
+
+    private fun scheduleBackgroundCloudSync(delayMs: Long = 1_500L) {
+        if (authSession.value == null) return
+        backgroundSyncJob?.cancel()
+        backgroundSyncJob = viewModelScope.launch {
+            delay(delayMs)
+            if (authSession.value != null) {
+                syncCloudProfile(silent = true)
+            }
+        }
+    }
+
+    private suspend fun handleAuthSuccess(
+        session: AuthSession,
+        welcomeMessage: String,
+        onSuccess: () -> Unit
+    ) {
+        val previousOwner = preferences.localDataOwnerUserId.first()
+        if (previousOwner != null && previousOwner != session.user.id) {
+            // Different user signing in on the same device: isolate local data before pulling cloud state
+            repository.resetLocalFinancialDataToCleanSeed()
+        }
+        preferences.saveAuthSession(session)
+        preferences.setLocalDataOwnerUserId(session.user.id)
+
+        // Complete initial cloud pull/push BEFORE entering the main app so synced wallets & transactions
+        // are immediately visible with zero empty-state flash.
+        executeCloudSyncSuspend(silent = true, explicitSession = session)
+        if (preferences.onboardingCompleted.first() == false) {
+            preferences.setOnboardingCompleted(true)
+        }
+        _snackbarMessages.tryEmit(welcomeMessage)
+        onSuccess()
+    }
+
+    private fun autoRefreshAuthSessionIfNeeded() {
+        viewModelScope.launch {
+            val session = preferences.authSession.first() ?: return@launch
+            if (session.isRefreshTokenExpired()) {
+                preferences.clearAuthSession()
+                return@launch
+            }
+            var activeSession = session
+            if (session.isAccessTokenExpired()) {
+                val refreshResult = AuthApiService.refresh(session.refreshToken)
+                refreshResult.fold(
+                    onSuccess = { refreshed ->
+                        preferences.saveAuthSession(refreshed)
+                        activeSession = refreshed
+                    },
+                    onFailure = { err ->
+                        if (err is AuthApiException && err.statusCode == 401) {
+                            preferences.clearAuthSession()
+                            return@launch
+                        }
+                    }
+                )
+            }
+            // Pull latest cloud changes silently when launching the app while signed in
+            syncCloudProfile(silent = true, explicitSession = activeSession)
+        }
+    }
+
+    fun loginWithEmail(
+        email: String,
+        password: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_isAuthLoading.value) return
+        viewModelScope.launch {
+            _isAuthLoading.value = true
+            _authErrorMessage.value = null
+            val result = AuthApiService.login(email = email, password = password)
+            result.fold(
+                onSuccess = { session ->
+                    val display = session.user.displayName.ifBlank { session.user.email }
+                    handleAuthSuccess(
+                        session = session,
+                        welcomeMessage = appLanguage.value.tr(
+                            "Chào mừng trở lại, $display!",
+                            "Welcome back, $display!"
+                        ),
+                        onSuccess = onSuccess
+                    )
+                },
+                onFailure = { err ->
+                    _authErrorMessage.value = AuthApiService.localizeError(err, appLanguage.value)
+                }
+            )
+            _isAuthLoading.value = false
+        }
+    }
+
+    fun loginWithGoogleIdToken(
+        idToken: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_isAuthLoading.value) return
+        viewModelScope.launch {
+            _isAuthLoading.value = true
+            _authErrorMessage.value = null
+            val result = AuthApiService.loginWithGoogle(idToken = idToken)
+            result.fold(
+                onSuccess = { session ->
+                    val display = session.user.displayName.ifBlank { session.user.email }
+                    handleAuthSuccess(
+                        session = session,
+                        welcomeMessage = appLanguage.value.tr(
+                            "Chào mừng, $display!",
+                            "Welcome, $display!"
+                        ),
+                        onSuccess = onSuccess
+                    )
+                },
+                onFailure = { err ->
+                    _authErrorMessage.value = AuthApiService.localizeError(err, appLanguage.value)
+                }
+            )
+            _isAuthLoading.value = false
+        }
+    }
+
+    fun loginWithFacebookAccessToken(
+        accessToken: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_isAuthLoading.value) return
+        viewModelScope.launch {
+            _isAuthLoading.value = true
+            _authErrorMessage.value = null
+            val result = AuthApiService.loginWithFacebook(accessToken = accessToken)
+            result.fold(
+                onSuccess = { session ->
+                    val display = session.user.displayName.ifBlank { session.user.email }
+                    handleAuthSuccess(
+                        session = session,
+                        welcomeMessage = appLanguage.value.tr(
+                            "Chào mừng, $display!",
+                            "Welcome, $display!"
+                        ),
+                        onSuccess = onSuccess
+                    )
+                },
+                onFailure = { err ->
+                    _authErrorMessage.value = AuthApiService.localizeError(err, appLanguage.value)
+                }
+            )
+            _isAuthLoading.value = false
+        }
+    }
+
+    fun setAuthError(message: String) {
+        _authErrorMessage.value = message
+    }
+
+    fun registerWithEmail(
+        fullName: String,
+        email: String,
+        password: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_isAuthLoading.value) return
+        viewModelScope.launch {
+            _isAuthLoading.value = true
+            _authErrorMessage.value = null
+            val result = AuthApiService.register(
+                email = email,
+                password = password,
+                displayName = fullName.trim().takeIf { it.isNotEmpty() },
+                baseCurrency = baseCurrency.value,
+                cycleStartDay = cycleStartDay.value
+            )
+            result.fold(
+                onSuccess = { session ->
+                    val display = session.user.displayName.ifBlank { session.user.email }
+                    handleAuthSuccess(
+                        session = session,
+                        welcomeMessage = appLanguage.value.tr(
+                            "Đã tạo tài khoản thành công · Chào $display!",
+                            "Account created · Welcome, $display!"
+                        ),
+                        onSuccess = onSuccess
+                    )
+                },
+                onFailure = { err ->
+                    _authErrorMessage.value = AuthApiService.localizeError(err, appLanguage.value)
+                }
+            )
+            _isAuthLoading.value = false
+        }
+    }
+
+    fun syncCloudProfile(
+        silent: Boolean = false,
+        explicitSession: AuthSession? = null
+    ) {
+        val current = explicitSession ?: authSession.value ?: return
+        if (isCloudSyncRunning) {
+            if (silent) {
+                pendingBackgroundSync = true
+            }
+            return
+        }
+        viewModelScope.launch {
+            executeCloudSyncSuspend(silent = silent, explicitSession = current)
+        }
+    }
+
+    private suspend fun executeCloudSyncSuspend(
+        silent: Boolean,
+        explicitSession: AuthSession
+    ) {
+        if (isCloudSyncRunning) {
+            if (silent) {
+                pendingBackgroundSync = true
+            }
+            return
+        }
+        isCloudSyncRunning = true
+        if (!silent) {
+            _isAuthLoading.value = true
+        }
+        try {
+            var activeSession = explicitSession
+            if (activeSession.isAccessTokenExpired()) {
+                val refreshed = AuthApiService.refresh(activeSession.refreshToken).getOrNull()
+                if (refreshed != null) {
+                    preferences.saveAuthSession(refreshed)
+                    activeSession = refreshed
+                }
+            }
+
+            val savedSyncUserId = preferences.lastCloudSyncUserId.first()
+            val isSameUser = savedSyncUserId == activeSession.user.id
+            val lastSyncIso = if (isSameUser) preferences.lastCloudSyncIso.first() else null
+            val lastServerSyncMillis = if (isSameUser) preferences.lastCloudSyncAtMillis.first() else 0L
+            val lastLocalSyncMillis = if (isSameUser) preferences.lastCloudSyncLocalMillis.first() else 0L
+
+            val localProfile = if (lastSyncIso != null) {
+                CloudProfilePush(
+                    displayName = userName.value.ifBlank { activeSession.user.displayName },
+                    baseCurrency = baseCurrency.value,
+                    cycleStartDay = cycleStartDay.value
+                )
+            } else {
+                null
+            }
+
+            var syncResult = cloudSyncService.syncNow(
+                accessToken = activeSession.accessToken,
+                lastSyncedAtIso = lastSyncIso,
+                lastServerSyncMillis = lastServerSyncMillis,
+                lastLocalSyncMillis = lastLocalSyncMillis,
+                localProfile = localProfile
+            )
+
+            if (syncResult.isFailure && (syncResult.exceptionOrNull() as? AuthApiException)?.statusCode == 401) {
+                val refreshed = AuthApiService.refresh(activeSession.refreshToken).getOrNull()
+                if (refreshed != null) {
+                    preferences.saveAuthSession(refreshed)
+                    activeSession = refreshed
+                    syncResult = cloudSyncService.syncNow(
+                        accessToken = refreshed.accessToken,
+                        lastSyncedAtIso = lastSyncIso,
+                        lastServerSyncMillis = lastServerSyncMillis,
+                        lastLocalSyncMillis = lastLocalSyncMillis,
+                        localProfile = localProfile
+                    )
+                }
+            }
+
+            // Graceful fallback to /api/auth/me if backend /api/sync is not yet deployed (HTTP 404)
+            val syncErr = syncResult.exceptionOrNull()
+            if (syncErr is AuthApiException && syncErr.statusCode == 404) {
+                val meResult = AuthApiService.fetchMe(activeSession.accessToken)
+                meResult.fold(
+                    onSuccess = { profile ->
+                        preferences.updateAuthProfile(profile)
+                        if (!silent) {
+                            _snackbarMessages.tryEmit(
+                                appLanguage.value.tr(
+                                    "Phiên đăng nhập hợp lệ (${profile.email})",
+                                    "Cloud session verified (${profile.email})"
+                                )
+                            )
+                        }
+                    },
+                    onFailure = { err ->
+                        if (!silent) {
+                            _snackbarMessages.tryEmit(AuthApiService.localizeError(err, appLanguage.value))
+                        }
+                    }
+                )
+                return
+            }
+
+            syncResult.fold(
+                onSuccess = { outcome ->
+                    preferences.updateAuthProfile(outcome.profile)
+                    preferences.saveCloudSyncState(
+                        userId = activeSession.user.id,
+                        serverTimestampIso = outcome.serverTimestampIso,
+                        serverTimestampMillis = outcome.serverTimestampMillis,
+                        localSyncTimestampMillis = outcome.localSyncTimestampMillis
+                    )
+                    if (!silent || outcome.pulledApplied > 0) {
+                        _snackbarMessages.tryEmit(
+                            CloudSyncService.formatSyncSuccessMessage(outcome, appLanguage.value)
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    if (err is AuthApiException && err.statusCode == 401) {
+                        preferences.clearAuthSession()
+                        if (!silent) {
+                            _snackbarMessages.tryEmit(
+                                appLanguage.value.tr(
+                                    "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+                                    "Session expired. Please sign in again."
+                                )
+                            )
+                        }
+                    } else if (!silent) {
+                        _snackbarMessages.tryEmit(AuthApiService.localizeError(err, appLanguage.value))
+                    }
+                }
+            )
+        } finally {
+            if (!silent) {
+                _isAuthLoading.value = false
+            }
+            isCloudSyncRunning = false
+            if (pendingBackgroundSync) {
+                pendingBackgroundSync = false
+                scheduleBackgroundCloudSync(delayMs = 500L)
+            }
+        }
+    }
+
+    fun logout() {
+        val current = authSession.value
+        backgroundSyncJob?.cancel()
+        pendingBackgroundSync = false
+        viewModelScope.launch {
+            _isAuthLoading.value = true
+            if (current != null) {
+                // Best-effort revoke refresh token on server; always clear local session even if offline
+                AuthApiService.logout(current.accessToken, current.refreshToken)
+            }
+            preferences.clearAuthSession()
+            _isAuthLoading.value = false
+            _snackbarMessages.tryEmit(
+                appLanguage.value.tr("Đã đăng xuất tài khoản", "Signed out")
+            )
         }
     }
 
@@ -810,6 +1290,7 @@ class PocketBuddyViewModel(
                             "Restore succeeded ($count transactions)"
                         )
                     )
+                    scheduleBackgroundCloudSync()
                 },
                 onFailure = { err ->
                     _snackbarMessages.tryEmit(

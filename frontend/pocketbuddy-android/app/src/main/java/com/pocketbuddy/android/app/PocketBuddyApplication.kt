@@ -7,6 +7,7 @@ import com.pocketbuddy.android.repository.UserPreferencesStore
 import com.pocketbuddy.android.repository.local.PocketBuddyDatabase
 import com.pocketbuddy.android.services.BackupService
 import com.pocketbuddy.android.services.BankNotificationProcessor
+import com.pocketbuddy.android.services.CloudSyncService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +19,7 @@ class AppContainer(context: Context) {
     val preferencesStore: UserPreferencesStore = UserPreferencesStore(context)
     val notificationProcessor: BankNotificationProcessor = BankNotificationProcessor(repository)
     val backupService: BackupService = BackupService(repository)
+    val cloudSyncService: CloudSyncService = CloudSyncService(repository)
 }
 
 class PocketBuddyApplication : Application() {

@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -94,6 +95,7 @@ fun HomeScreen(
     onSaveQuickAdd: (QuickAddParseResult) -> Unit,
     onEditQuickAdd: (QuickAddParseResult) -> Unit,
     onOpenReceiptScanner: () -> Unit = {},
+    onOpenNoteImport: () -> Unit = {},
     onShowMessage: (String) -> Unit = {},
     onOpenBudgets: () -> Unit,
     onOpenInbox: () -> Unit,
@@ -429,7 +431,7 @@ fun HomeScreen(
                                 Spacer(modifier = Modifier.width(2.dp))
                                 IconButton(
                                     onClick = { launchVoiceQuickAdd() },
-                                    modifier = Modifier.size(40.dp)
+                                    modifier = Modifier.size(36.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Mic,
@@ -440,11 +442,22 @@ fun HomeScreen(
                                 }
                                 IconButton(
                                     onClick = onOpenReceiptScanner,
-                                    modifier = Modifier.size(40.dp)
+                                    modifier = Modifier.size(36.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.DocumentScanner,
                                         contentDescription = tr("Quét hóa đơn", "Scan receipt"),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onOpenNoteImport,
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.NoteAdd,
+                                        contentDescription = tr("Nhập từ ghi chú", "Import from notes"),
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(20.dp)
                                     )

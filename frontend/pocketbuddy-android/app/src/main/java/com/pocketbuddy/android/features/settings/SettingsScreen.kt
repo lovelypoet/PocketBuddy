@@ -26,10 +26,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.Edit
@@ -84,6 +86,7 @@ import com.pocketbuddy.android.domain.model.CategoryEntity
 import com.pocketbuddy.android.domain.model.ThemeMode
 import com.pocketbuddy.android.domain.model.TransactionType
 import com.pocketbuddy.android.features.auth.AuthMode
+import com.pocketbuddy.android.services.AuthSession
 import com.pocketbuddy.android.services.BackupPreview
 import kotlinx.coroutines.launch
 
@@ -98,6 +101,9 @@ fun SettingsScreen(
     exchangeRatesToVnd: Map<String, Double>,
     exchangeRatesUpdatedAtMillis: Long = 0L,
     isSyncingRates: Boolean = false,
+    authSession: AuthSession? = null,
+    lastCloudSyncAtMillis: Long = 0L,
+    isAuthLoading: Boolean = false,
     bankListenerEnabled: Boolean,
     debugLogEnabled: Boolean,
     categories: List<CategoryEntity>,
@@ -122,6 +128,8 @@ fun SettingsScreen(
     onImportJson: (String) -> Unit,
     onReopenOnboarding: () -> Unit,
     onOpenAuth: (AuthMode) -> Unit = {},
+    onSyncCloudProfile: () -> Unit = {},
+    onLogout: () -> Unit = {},
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -130,6 +138,7 @@ fun SettingsScreen(
     var showProfileSheet by remember { mutableStateOf(false) }
     var showCategoryManager by remember { mutableStateOf(false) }
     var showRatesSheet by remember { mutableStateOf(false) }
+    var showLogoutConfirm by remember { mutableStateOf(false) }
     var pendingRestoreContent by remember { mutableStateOf<String?>(null) }
     var pendingRestorePreview by remember { mutableStateOf<BackupPreview?>(null) }
 
@@ -235,7 +244,7 @@ fun SettingsScreen(
             }
         }
 
-        // 1b. Account & Cloud Sync Entry (Login / Sign Up UI ready for Backend API)
+        // 1b. Account & Cloud Sync Entry (Live connected to PocketBuddy.Api /api/auth)
         item(key = "settings_auth") {
             PocketCard {
                 Row(
@@ -249,7 +258,7 @@ fun SettingsScreen(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.CloudSync,
+                                imageVector = if (authSession != null) Icons.Rounded.CloudDone else Icons.Rounded.CloudSync,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(22.dp)
@@ -259,47 +268,132 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = tr("Tài khoản & Đồng bộ", "Account & Sync"),
+                            text = if (authSession != null) {
+                                authSession.user.displayName.ifBlank { authSession.user.email }
+                            } else {
+                                tr("Tài khoản & Đồng bộ", "Account & Sync")
+                            },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = tr("SĐT, Email, Facebook, Gmail", "Phone, Email, Facebook, Gmail"),
+                            text = if (authSession != null) {
+                                authSession.user.email
+                            } else {
+                                tr("Email, Facebook, Gmail", "Email, Facebook, Gmail")
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (authSession != null && lastCloudSyncAtMillis > 0L) {
+                            Text(
+                                text = tr(
+                                    "Đồng bộ lúc ${FormatUtils.formatTime(lastCloudSyncAtMillis)}",
+                                    "Synced at ${FormatUtils.formatTime(lastCloudSyncAtMillis)}"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (authSession != null) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                text = tr("Đã kết nối", "Connected"),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = { onOpenAuth(AuthMode.LOGIN) },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
+                if (authSession != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(tr("Đăng nhập", "Sign in"), fontWeight = FontWeight.SemiBold)
+                        OutlinedButton(
+                            onClick = onSyncCloudProfile,
+                            enabled = !isAuthLoading,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .height(44.dp)
+                        ) {
+                            if (isAuthLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(15.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(tr("Đồng bộ", "Sync"), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { showLogoutConfirm = true },
+                            enabled = !isAuthLoading,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.Logout,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                tr("Đăng xuất", "Sign out"),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.error,
+                                maxLines = 1
+                            )
+                        }
                     }
-                    OutlinedButton(
-                        onClick = { onOpenAuth(AuthMode.SIGN_UP) },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(tr("Đăng ký", "Sign up"), fontWeight = FontWeight.SemiBold)
+                        Button(
+                            onClick = { onOpenAuth(AuthMode.LOGIN) },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(tr("Đăng nhập", "Sign in"), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { onOpenAuth(AuthMode.SIGN_UP) },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                        ) {
+                            Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(tr("Đăng ký", "Sign up"), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
                     }
                 }
             }
@@ -799,6 +893,40 @@ fun SettingsScreen(
             onDismiss = { showCategoryManager = false },
             onSaveCategory = onSaveCategory,
             onDeleteCategory = onDeleteCategory
+        )
+    }
+
+    if (showLogoutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showLogoutConfirm = false },
+            title = { Text(tr("Đăng xuất tài khoản?", "Sign out of your account?")) },
+            text = {
+                Text(
+                    tr(
+                        "Dữ liệu đã lưu trên điện thoại vẫn được giữ nguyên. Bạn có thể đăng nhập lại bất cứ lúc nào.",
+                        "Your local data on this phone stays safe. You can sign back in anytime."
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLogoutConfirm = false
+                        onLogout()
+                    }
+                ) {
+                    Text(
+                        tr("Đăng xuất", "Sign out"),
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutConfirm = false }) {
+                    Text(tr("Hủy", "Cancel"))
+                }
+            }
         )
     }
 

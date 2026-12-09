@@ -76,7 +76,7 @@ object VietnameseQuickAddParser {
                 "pho", "bun", "com", "banh mi", "banh cuon", "xoi", "chao", "mi",
                 "hu tieu", "lau", "nuong", "bbq", "sushi", "pizza", "burger", "ga ran",
                 "kfc", "lotteria", "jollibee", "mcdonald", "do an", "grabfood", "shopeefood",
-                "beamin", "di cho", "rau", "thit", "ca", "trai cay", "hoa qua", "sua", "banh"
+                "beamin", "di cho", "tien di cho", "di an", "rau", "thit", "ca", "trung", "kebab", "tacos", "taco", "trai cay", "hoa qua", "sua", "banh"
             )
         ),
         BuiltInCategoryHint(
@@ -97,17 +97,17 @@ object VietnameseQuickAddParser {
                 "amazon", "shopping", "clothes", "shoes", "supermarket", "carrefour", "mall", "ikea",
                 "bach hoa xanh", "circle k", "gs25", "familymart", "ministop", "coopmart",
                 "aeon", "uniqlo", "zara", "quan ao", "giay", "dep", "tui", "mua sam",
-                "my pham", "skincare", "do gia dung", "mua ao", "mua quan", "mua do"
+                "my pham", "skincare", "do gia dung", "mua ao", "mua quan", "mua do", "may say", "chao", "noi", "mu", "non", "mua dien thoai", "tem", "gui tem"
             )
         ),
         BuiltInCategoryHint(
             categoryNameNormalized = "nha o & hoa don",
             type = TransactionType.EXPENSE,
             keywords = listOf(
-                "tien nha", "tien tro", "thue nha", "thue phong", "tien dien", "dien",
+                "tien nha", "tien tro", "thue nha", "thue phong", "phong tro", "reserve phong", "dat coc phong", "coc phong", "bao hiem nha", "tien dien", "dien",
                 "rent", "electricity", "water bill", "phone bill", "bill", "utility", "subscription",
                 "tien nuoc", "nuoc", "wifi", "internet", "mang", "fpt", "vnpt", "viettel",
-                "4g", "5g", "nap card", "nap dien thoai", "phi quan ly", "phi chung cu",
+                "4g", "5g", "nap card", "nap dien thoai", "tien dien thoai", "cuoc dien thoai", "forfait", "phi quan ly", "phi chung cu",
                 "hoa don", "gas", "rac", "icloud", "youtube premium", "netflix", "spotify", "chatgpt"
             )
         ),
@@ -127,7 +127,7 @@ object VietnameseQuickAddParser {
             keywords = listOf(
                 "thuoc", "nha thuoc", "long chau", "pharmacity", "kham benh", "benh vien",
                 "pharmacy", "doctor", "hospital", "dentist", "medicine", "fitness", "health", "haircut", "insurance",
-                "bac si", "nha khoa", "rang", "gym", "tap gym", "yoga", "cau long", "da bong",
+                "bac si", "nha khoa", "rang", "gym", "tap gym", "yoga", "cau long", "da bong", "bong da", "quy bong da",
                 "pickleball", "boi", "cat toc", "spa", "suc khoe", "bao hiem"
             )
         ),
@@ -146,7 +146,7 @@ object VietnameseQuickAddParser {
             keywords = listOf(
                 "mung cuoi", "dam cuoi", "sinh nhat", "tang qua", "qua tang", "li xi",
                 "gift", "gifts", "birthday", "wedding", "charity", "donation",
-                "tu thien", "ung ho", "bieu", "cho bo me", "gui gia dinh"
+                "tu thien", "ung ho", "bieu", "cho bo me", "gui gia dinh", "mua qua", "qua cho", "cho me", "cho bo", "cho ngy", "do cho ngy"
             )
         ),
 
@@ -199,7 +199,7 @@ object VietnameseQuickAddParser {
         option = RegexOption.IGNORE_CASE
     )
     private val foreignSuffixRegex = Regex(
-        pattern = """(?<![a-z0-9/])([+-]?)\s*(\d+(?:[.,]\d{1,2})?)\s*(€|eur|euro|\$|usd|£|gbp|¥|jpy)(?![a-z0-9/])""",
+        pattern = """(?<![a-z0-9/])([+-]?)\s*(\d+(?:[.,]\d{1,2})?)\s*(€|euros|euro|eur|eu|\$|usd|£|gbp|¥|jpy)(?![a-z0-9/])""",
         option = RegexOption.IGNORE_CASE
     )
 
@@ -467,8 +467,9 @@ object VietnameseQuickAddParser {
             var detectedCode = "EUR"
             var cleaned = text
 
-            for ((_, signStr, symAndNum) in allForeign) {
-                if (firstSign == null && signStr.isNotEmpty()) firstSign = signStr[0]
+            for ((idx, item) in allForeign.withIndex()) {
+                val (_, signStr, symAndNum) = item
+                if (idx == 0 && signStr.isNotEmpty()) firstSign = signStr[0]
                 val (sym, numStr) = symAndNum
                 val code = mapCurrencySymbolToCode(sym)
                 detectedCode = code
@@ -488,7 +489,7 @@ object VietnameseQuickAddParser {
     }
 
     private fun mapCurrencySymbolToCode(token: String): String = when (token.lowercase()) {
-        "€", "eur", "euro" -> "EUR"
+        "€", "eur", "euro", "euros", "eu" -> "EUR"
         "$", "usd" -> "USD"
         "£", "gbp" -> "GBP"
         "¥", "jpy" -> "JPY"
@@ -502,9 +503,9 @@ object VietnameseQuickAddParser {
             var firstSign: Char? = null
             var cleaned = text
 
-            for (m in unitMatches) {
+            for ((idx, m) in unitMatches.withIndex()) {
                 val signStr = m.groupValues[1]
-                if (firstSign == null && signStr.isNotEmpty()) {
+                if (idx == 0 && signStr.isNotEmpty()) {
                     firstSign = signStr[0]
                 }
                 val value = parseUnitAmount(
@@ -525,9 +526,9 @@ object VietnameseQuickAddParser {
             return Triple(sum.takeIf { it > 0L }, firstSign, cleaned)
         }
 
-        // Mask out contextual non-money numbers like "tháng 12", "ngày 5", "quận 1"
+        // Mask out contextual non-money numbers like "tháng 12", "ngày 5", "quận 1", "tuần 4", "week 2"
         val masked = text.replace(
-            Regex("""\b(tháng|thang|ngày|ngay|quận|quan|lần|lan|số|so)\s+\d{1,2}\b""", RegexOption.IGNORE_CASE)
+            Regex("""\b(tháng|thang|ngày|ngay|tuần|tuan|week|quận|quan|lần|lan|số|so)\s+\d{1,2}\b""", RegexOption.IGNORE_CASE)
         ) { match -> " ".repeat(match.value.length) }
 
         val plainMatches = plainAmountRegex.findAll(masked).toList()
@@ -536,9 +537,9 @@ object VietnameseQuickAddParser {
             var firstSign: Char? = null
             var cleaned = text
 
-            for (m in plainMatches) {
+            for ((idx, m) in plainMatches.withIndex()) {
                 val signStr = m.groupValues[1]
-                if (firstSign == null && signStr.isNotEmpty()) {
+                if (idx == 0 && signStr.isNotEmpty()) {
                     firstSign = signStr[0]
                 }
                 val digitsOnly = m.groupValues[2].replace(".", "").replace(",", "")
