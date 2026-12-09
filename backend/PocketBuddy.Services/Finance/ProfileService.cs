@@ -11,18 +11,6 @@ public sealed record UpdateProfileRequest(
     [Required, MaxLength(10)] string BaseCurrency,
     [Range(1, 28)] int CycleStartDay);
 
-public interface IProfileService
-{
-    Task<ServiceResult<UserProfileDto>> GetAsync(
-        string userId,
-        CancellationToken cancellationToken = default);
-
-    Task<ServiceResult<UserProfileDto>> UpdateAsync(
-        string userId,
-        UpdateProfileRequest request,
-        CancellationToken cancellationToken = default);
-}
-
 public sealed class ProfileService(UserManager<ApplicationUser> userManager) : IProfileService
 {
     public async Task<ServiceResult<UserProfileDto>> GetAsync(
