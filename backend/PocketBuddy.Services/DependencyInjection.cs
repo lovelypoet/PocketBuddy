@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PocketBuddy.Services.Auth;
 using PocketBuddy.Services.Finance;
+using PocketBuddy.Services.Ocr;
 using PocketBuddy.Services.Sync;
 
 namespace PocketBuddy.Services;
@@ -14,9 +15,11 @@ public static class DependencyInjection
     {
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<ExternalAuthOptions>(configuration.GetSection(ExternalAuthOptions.SectionName));
+        services.Configure<GeminiReceiptOcrOptions>(configuration.GetSection(GeminiReceiptOcrOptions.SectionName));
 
         services.AddHttpClient(nameof(GoogleAuthVerifier));
         services.AddHttpClient(nameof(FacebookAuthVerifier));
+        services.AddHttpClient(nameof(GeminiReceiptOcrService));
 
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IExternalAuthVerifier, GoogleAuthVerifier>();
@@ -30,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<IKeywordRuleService, KeywordRuleService>();
         services.AddScoped<IProfileService, ProfileService>();
         services.AddScoped<ISyncService, SyncService>();
+        services.AddScoped<IReceiptOcrService, GeminiReceiptOcrService>();
 
         return services;
     }
