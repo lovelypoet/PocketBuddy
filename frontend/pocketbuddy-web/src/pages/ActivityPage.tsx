@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { FileText, Plus, Search, X } from 'lucide-react'
+import { Camera, FileText, Plus, Search, X } from 'lucide-react'
 import { TransactionRow } from '../components/TransactionRow'
 import {
   convertMinorAmount,
@@ -17,10 +17,12 @@ export function ActivityPage({
   onOpenNewTx,
   onEditTx,
   onOpenNoteImport,
+  onOpenReceiptScan,
 }: {
   onOpenNewTx: () => void
   onEditTx: (tx: Transaction) => void
   onOpenNoteImport: () => void
+  onOpenReceiptScan: () => void
 }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const categoryFilterParam = searchParams.get('category')
@@ -94,14 +96,22 @@ export function ActivityPage({
           {tr('Lịch sử giao dịch', 'Activity')}
         </h1>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenReceiptScan}
+            className="pb-interactive inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--forest-deep)] pb-sm font-semibold hover:bg-[var(--bg-subtle)]"
+          >
+            <Camera size={16} />
+            {tr('Quét bill', 'Scan')}
+          </button>
           <button
             type="button"
             onClick={onOpenNoteImport}
             className="pb-interactive inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--accent-soft)] text-[var(--forest-deep)] pb-sm font-semibold hover:bg-[#d3ecdf]"
           >
             <FileText size={16} />
-            {tr('Nhập ghi chú', 'Import notes')}
+            {tr('Ghi chú', 'Notes')}
           </button>
           <button
             type="button"

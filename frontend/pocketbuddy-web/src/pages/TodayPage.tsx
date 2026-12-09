@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
+  Camera,
   Check,
   ChevronRight,
   Cloud,
@@ -24,11 +25,13 @@ export function TodayPage({
   onEditTx,
   onEditQuickAdd,
   onOpenNoteImport,
+  onOpenReceiptScan,
 }: {
   onOpenNewTx: () => void
   onEditTx: (tx: Transaction) => void
   onEditQuickAdd: (parsed: QuickAddParseResult) => void
   onOpenNoteImport: () => void
+  onOpenReceiptScan: () => void
 }) {
   const navigate = useNavigate()
   const {
@@ -328,12 +331,24 @@ export function TodayPage({
 
             <button
               type="button"
+              onClick={onOpenReceiptScan}
+              className="pb-interactive inline-flex items-center gap-2 px-3 py-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] pb-sm font-semibold text-[var(--forest-deep)] hover:bg-[var(--bg-subtle)] shrink-0"
+              title={tr('Quét hóa đơn đa ngôn ngữ (AI)', 'Scan multilingual receipt (AI)')}
+              aria-label={tr('Quét hóa đơn', 'Scan receipt')}
+            >
+              <Camera size={18} />
+              <span className="hidden md:inline">{tr('Quét bill', 'Scan')}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={onOpenNoteImport}
-              className="pb-interactive inline-flex items-center gap-2 px-3.5 py-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] pb-sm font-semibold text-[var(--forest-deep)] hover:bg-[var(--bg-subtle)] shrink-0"
+              className="pb-interactive inline-flex items-center gap-2 px-3 py-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] pb-sm font-semibold text-[var(--forest-deep)] hover:bg-[var(--bg-subtle)] shrink-0"
               title={tr('Nhập nhiều dòng từ ghi chú', 'Bulk import from notes')}
+              aria-label={tr('Nhập ghi chú', 'Import notes')}
             >
               <FileText size={18} />
-              <span className="hidden sm:inline">{tr('Nhập ghi chú', 'Import notes')}</span>
+              <span className="hidden md:inline">{tr('Ghi chú', 'Notes')}</span>
             </button>
           </div>
 

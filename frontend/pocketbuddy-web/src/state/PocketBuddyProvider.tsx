@@ -27,7 +27,7 @@ import type {
   TransactionSource,
   TransactionType,
 } from '../domain/types'
-import { ApiError, localizeApiError, pocketBuddyApi } from '../services/api'
+import { ApiError, localizeApiError, pocketBuddyApi, type ReceiptOcrApiResponse } from '../services/api'
 
 const STORAGE_KEY = 'pocketbuddy_web_state_v1'
 
@@ -64,6 +64,7 @@ export interface SaveTransactionInput {
   note?: string | null
   transactionTimeMillis: number
   source?: TransactionSource
+  items?: Array<{ itemName: string; quantity: number; unitPrice: number; lineTotal: number }>
 }
 
 export interface SaveAccountInput {
@@ -141,6 +142,7 @@ interface PocketBuddyContextValue {
   updateProfile: (displayName: string, baseCurrency: string, cycleStartDay: number) => void
   exportBackupJson: () => string
   importBackupJson: (jsonText: string) => { ok: boolean; count: number; error?: string }
+  scanReceiptImage: (imageBase64: string, mimeType: string) => Promise<ReceiptOcrApiResponse>
 }
 
 const PocketBuddyContext = createContext<PocketBuddyContextValue | null>(null)
@@ -847,7 +849,18 @@ export function PocketBuddyProvider({ children }: { children: React.ReactNode })
           updatedAt: iso,
           updatedAtMillis: now,
           isDeleted: false,
-          items: existing?.items ?? [],
+          items: input.items
+            ? input.items.map((it) => ({
+                id: newUuid(),
+                itemName: it.itemName,
+                quantity: it.quantity,
+                unitPrice: it.unitPrice,
+                lineTotal: it.lineTotal,
+                updatedAt: iso,
+                updatedAtMillis: now,
+                isDeleted: false,
+              }))
+            : existing?.items ?? [],
         }
         const nextList = existing
           ? prev.transactions.map((t) => (t.id === existing.id ? tx : t))
@@ -1231,6 +1244,52 @@ export function PocketBuddyProvider({ children }: { children: React.ReactNode })
     [activeCategories, activeAccounts, activeRules, activeTransactions, state.baseCurrency]
   )
 
+  const scanReceiptImage = useCallback(
+    async (imageBase64: string, mimeType: string): Promise<ReceiptOcrApiResponse> => {
+      let session = stateRef.current.authSession
+      if (!session) {
+        throw new Error(
+          stateRef.current.language === 'vi'
+            ? 'Vui lòng đăng nhập tài khoản để dùng Quét hóa đơn AI đa ngôn ngữ.'
+            : 'Please sign in to use AI multilingual receipt scanning.'
+        )
+      }
+      if (session.accessTokenExpiresAtMillis <= Date.now() + 30_000) {
+        const refreshed = await pocketBuddyApi.refresh(session.refreshToken)
+        session = refreshed
+        setState((prev) => ({ ...prev, authSession: refreshed }))
+      }
+      const expenseCatNames = stateRef.current.categories
+        .filter((c) => !c.isDeleted && c.type === 'EXPENSE')
+        .map((c) => c.name)
+      const payload = {
+        imageBase64,
+        mimeType,
+        targetLanguage: stateRef.current.language,
+        defaultCurrency: stateRef.current.baseCurrency,
+        categoryNames: expenseCatNames,
+      }
+      try {
+        return await pocketBuddyApi.scanReceipt(session.accessToken, payload)
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          const refreshed = await pocketBuddyApi.refresh(session.refreshToken)
+          setState((prev) => ({ ...prev, authSession: refreshed }))
+          return await pocketBuddyApi.scanReceipt(refreshed.accessToken, payload)
+        }
+        if (err instanceof ApiError && err.status === 503 && err.message.includes('GEMINI_NOT_CONFIGURED')) {
+          throw new Error(
+            stateRef.current.language === 'vi'
+              ? 'Máy chủ Render chưa được gắn biến Gemini__ApiKey. Thêm key miễn phí từ Google AI Studio vào Render để bật quét AI!'
+              : 'Server is missing Gemini__ApiKey. Add your free Google AI Studio key in Render Environment to enable AI OCR.'
+          )
+        }
+        throw new Error(localizeApiError(err, stateRef.current.language))
+      }
+    },
+    []
+  )
+
   const value: PocketBuddyContextValue = {
     language: state.language,
     tr,
@@ -1281,6 +1340,7 @@ export function PocketBuddyProvider({ children }: { children: React.ReactNode })
     updateProfile,
     exportBackupJson,
     importBackupJson,
+    scanReceiptImage,
   }
 
   return <PocketBuddyContext.Provider value={value}>{children}</PocketBuddyContext.Provider>

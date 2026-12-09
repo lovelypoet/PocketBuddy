@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { NoteImportModal } from '../components/NoteImportModal'
 import { PocketFrogLogo } from '../components/PocketFrogLogo'
+import { ReceiptScanModal } from '../components/ReceiptScanModal'
 import { TransactionModal } from '../components/TransactionModal'
 import type { QuickAddParseResult, Transaction } from '../domain/types'
 import { ActivityPage } from '../pages/ActivityPage'
@@ -49,6 +50,7 @@ function AppShell() {
   const [editingTx, setEditingTx] = useState<Transaction | null>(null)
   const [prefillQuickAdd, setPrefillQuickAdd] = useState<QuickAddParseResult | null>(null)
   const [noteModalOpen, setNoteModalOpen] = useState(false)
+  const [receiptModalOpen, setReceiptModalOpen] = useState(false)
 
   const openNewTransaction = () => {
     setEditingTx(null)
@@ -189,6 +191,7 @@ function AppShell() {
                 onEditTx={openEditTransaction}
                 onEditQuickAdd={openEditQuickAdd}
                 onOpenNoteImport={() => setNoteModalOpen(true)}
+                onOpenReceiptScan={() => setReceiptModalOpen(true)}
               />
             }
           />
@@ -200,6 +203,7 @@ function AppShell() {
                 onOpenNewTx={openNewTransaction}
                 onEditTx={openEditTransaction}
                 onOpenNoteImport={() => setNoteModalOpen(true)}
+                onOpenReceiptScan={() => setReceiptModalOpen(true)}
               />
             }
           />
@@ -261,6 +265,11 @@ function AppShell() {
       />
 
       <NoteImportModal open={noteModalOpen} onClose={() => setNoteModalOpen(false)} />
+      <ReceiptScanModal
+        open={receiptModalOpen}
+        onClose={() => setReceiptModalOpen(false)}
+        onOpenAuth={() => setShowAuthModal(true)}
+      />
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
