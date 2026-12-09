@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { BrowserRouter, Navigate, NavLink, Route, Routes } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import {
   CalendarRange,
   Home,
@@ -25,6 +25,7 @@ import { WalletsPage } from '../pages/WalletsPage'
 import { PocketBuddyProvider, usePocketBuddy } from '../state/PocketBuddyProvider'
 
 function AppShell() {
+  const location = useLocation()
   const {
     tr,
     hasEnteredApp,
@@ -36,6 +37,14 @@ function AppShell() {
   } = usePocketBuddy()
 
   const [showAuthModal, setShowAuthModal] = useState(false)
+
+  // Keep iOS Safari/PWA status-bar color synced with dark Forest vs light Canvas top edges
+  useEffect(() => {
+    const isDarkTop = !hasEnteredApp || showAuthModal || location.pathname === '/'
+    const color = isDarkTop ? '#163C2E' : '#F5F7F6'
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) meta.setAttribute('content', color)
+  }, [hasEnteredApp, showAuthModal, location.pathname])
   const [txModalOpen, setTxModalOpen] = useState(false)
   const [editingTx, setEditingTx] = useState<Transaction | null>(null)
   const [prefillQuickAdd, setPrefillQuickAdd] = useState<QuickAddParseResult | null>(null)
@@ -268,7 +277,7 @@ function ToastStack({
   if (!toasts.length) return null
   return (
     <div
-      className="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-[60] flex flex-col gap-2 pointer-events-none"
+      className="pb-toast-top fixed right-4 left-4 sm:left-auto sm:w-96 z-[60] flex flex-col gap-2 pointer-events-none"
       aria-live="polite"
     >
       {toasts.map((t) => (

@@ -110,8 +110,22 @@ textarea {
   padding-top: env(safe-area-inset-top, 0px);
 }
 
+.pb-page-top {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 1.25rem);
+}
+
+.pb-toast-top {
+  top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+}
+
 .pb-safe-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (min-width: 1024px) {
+  .pb-page-top {
+    padding-top: 1.75rem;
+  }
 }
 
 @keyframes pb-fade-up {

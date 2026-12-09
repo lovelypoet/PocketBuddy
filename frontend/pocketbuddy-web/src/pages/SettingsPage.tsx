@@ -72,7 +72,7 @@ export function SettingsPage({
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 lg:px-8 pt-5 pb-28 lg:pb-12 space-y-6">
+    <div className="max-w-3xl mx-auto px-4 lg:px-8 pb-page-top pb-28 lg:pb-12 space-y-6">
       <h1 className="pb-heading text-[var(--ink-primary)]">{tr('Cài đặt', 'Settings')}</h1>
 
       {/* 1. Account & Cloud Sync */}
