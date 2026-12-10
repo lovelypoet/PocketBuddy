@@ -110,16 +110,7 @@ public sealed class AuthService(
             return AuthResult<AuthResponse>.Fail(401, "Invalid or expired external authentication token.");
         }
 
-        if (string.IsNullOrWhiteSpace(externalUser.Email))
-        {
-            return AuthResult<AuthResponse>.Fail(
-                400,
-                "Email permission is required to sign in. Please grant email access and try again.");
-        }
-
-        var email = externalUser.Email.Trim();
-
-        // 1. Check if this external login is already linked to a user.
+        // 1. Check if this external login is already linked to a user (works even if email is absent).
         var user = await userManager.FindByLoginAsync(externalUser.Provider, externalUser.ProviderUserId);
         if (user is not null)
         {
@@ -132,16 +123,60 @@ public sealed class AuthService(
             return AuthResult<AuthResponse>.Ok(existingResponse);
         }
 
+        var loginInfo = new UserLoginInfo(
+            externalUser.Provider,
+            externalUser.ProviderUserId,
+            externalUser.ProviderDisplayName);
+
+        var hasEmail = !string.IsNullOrWhiteSpace(externalUser.Email);
+
+        if (!hasEmail)
+        {
+            // Allow phone-only Facebook accounts (no email returned by Meta) via a non-linkable placeholder email.
+            if (!string.Equals(externalUser.Provider, ExternalAuthProviders.Facebook, StringComparison.OrdinalIgnoreCase))
+            {
+                return AuthResult<AuthResponse>.Fail(
+                    400,
+                    "Email permission is required to sign in. Please grant email access and try again.");
+            }
+
+            var placeholderEmail = $"fb_{externalUser.ProviderUserId}@facebook.pocketbuddy.local";
+            var fbUser = new ApplicationUser
+            {
+                UserName = placeholderEmail,
+                Email = placeholderEmail,
+                EmailConfirmed = false,
+                DisplayName = externalUser.DisplayName?.Trim() ?? string.Empty,
+                BaseCurrency = "VND",
+                CycleStartDay = 1
+            };
+
+            var createFbResult = await userManager.CreateAsync(fbUser);
+            if (!createFbResult.Succeeded)
+            {
+                var errors = string.Join(" ", createFbResult.Errors.Select(e => e.Description));
+                return AuthResult<AuthResponse>.Fail(400, errors);
+            }
+
+            var addFbLoginResult = await userManager.AddLoginAsync(fbUser, loginInfo);
+            if (!addFbLoginResult.Succeeded)
+            {
+                await userManager.DeleteAsync(fbUser);
+                var errors = string.Join(" ", addFbLoginResult.Errors.Select(e => e.Description));
+                return AuthResult<AuthResponse>.Fail(400, errors);
+            }
+
+            var fbResponse = await IssueTokenPairAsync(fbUser, Guid.NewGuid(), deviceName, cancellationToken);
+            return AuthResult<AuthResponse>.Ok(fbResponse);
+        }
+
+        var email = externalUser.Email!.Trim();
+
         // 2. Auto-link to an existing account with the same verified email (prevents account takeover).
         if (!externalUser.EmailVerified)
         {
             return AuthResult<AuthResponse>.Fail(400, "External account email must be verified.");
         }
-
-        var loginInfo = new UserLoginInfo(
-            externalUser.Provider,
-            externalUser.ProviderUserId,
-            externalUser.ProviderDisplayName);
 
         var existingUserByEmail = await userManager.FindByEmailAsync(email);
         if (existingUserByEmail is not null)

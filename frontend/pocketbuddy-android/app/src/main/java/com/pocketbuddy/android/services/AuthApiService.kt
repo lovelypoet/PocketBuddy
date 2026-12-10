@@ -203,10 +203,19 @@ object AuthApiService {
                         "Email này đã được đăng ký. Hãy chuyển sang Đăng nhập.",
                         "An account with this email already exists. Try signing in."
                     )
-                    401 -> lang.tr(
-                        "Email hoặc mật khẩu không chính xác.",
-                        "Invalid email or password."
-                    )
+                    401 -> {
+                        if (raw.contains("external", ignoreCase = true) || raw.contains("token", ignoreCase = true)) {
+                            lang.tr(
+                                "Xác thực đăng nhập thất bại (token không hợp lệ hoặc sai cấu hình App ID/Secret).",
+                                "External sign-in failed (invalid token or App ID/Secret mismatch)."
+                            )
+                        } else {
+                            lang.tr(
+                                "Email hoặc mật khẩu không chính xác.",
+                                "Invalid email or password."
+                            )
+                        }
+                    }
                     423 -> lang.tr(
                         "Tài khoản tạm khóa 15 phút do nhập sai nhiều lần. Vui lòng thử lại sau.",
                         "Account is temporarily locked for 15 minutes. Please try again later."

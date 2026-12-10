@@ -28,7 +28,8 @@ android {
         val apiBaseUrl = (project.findProperty("API_BASE_URL") as? String)
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
-            ?: "https://pocketbuddy-api-vuns.onrender.com"
+            ?: localProps.getProperty("api.baseUrl")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: "https://pocketbuddy-api.onrender.com"
         val googleWebClientId = (project.findProperty("GOOGLE_WEB_CLIENT_ID") as? String)
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
@@ -38,7 +39,7 @@ android {
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?: localProps.getProperty("facebook.appId")?.trim()?.takeIf { it.isNotEmpty() }
-            ?: "1689222949281723"
+            ?: "1173628198721488"
         val facebookClientToken = (project.findProperty("FACEBOOK_CLIENT_TOKEN") as? String)
             ?.trim()
             ?.takeIf { it.isNotEmpty() }

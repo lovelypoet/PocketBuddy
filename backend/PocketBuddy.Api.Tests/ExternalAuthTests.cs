@@ -127,20 +127,34 @@ public sealed class ExternalAuthTests : IClassFixture<ExternalAuthTests.External
     }
 
     [Fact]
-    public async Task FacebookLoginSucceedsWithEmailAndRejectsMissingEmail()
+    public async Task FacebookLoginSucceedsWithEmailAndWithoutEmail()
     {
-        // Missing email -> 400 Bad Request
+        // Phone-only Facebook user (no email) -> 200 OK with placeholder email and reused on repeat sign-in
         var noEmailToken = $"fb-no-email-{Guid.NewGuid():N}";
+        var noEmailFbId = $"fb-id-{Guid.NewGuid():N}";
         _factory.FacebookTokens[noEmailToken] = new ExternalUserInfo(
             ExternalAuthProviders.Facebook,
             "Facebook",
-            $"fb-id-{Guid.NewGuid():N}",
+            noEmailFbId,
             Email: null,
             EmailVerified: false,
             DisplayName: "Phone Only User");
 
         var noEmailResponse = await _client.PostAsJsonAsync("/api/auth/facebook", new FacebookLoginRequest(noEmailToken));
-        Assert.Equal(HttpStatusCode.BadRequest, noEmailResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, noEmailResponse.StatusCode);
+        var noEmailAuth = await noEmailResponse.Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.NotNull(noEmailAuth);
+        Assert.Equal($"fb_{noEmailFbId}@facebook.pocketbuddy.local", noEmailAuth.User.Email);
+        Assert.Equal("Phone Only User", noEmailAuth.User.DisplayName);
+
+        // Repeat login for phone-only Facebook user returns the exact same user
+        var repeatNoEmailResponse = await _client.PostAsJsonAsync("/api/auth/facebook", new FacebookLoginRequest(noEmailToken));
+        Assert.Equal(HttpStatusCode.OK, repeatNoEmailResponse.StatusCode);
+        var repeatNoEmailAuth = await repeatNoEmailResponse.Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.NotNull(repeatNoEmailAuth);
+        Assert.Equal(noEmailAuth.User.Id, repeatNoEmailAuth.User.Id);
+
+        await CleanupUserAsync(noEmailAuth.User.Id);
 
         // Valid Facebook token with email -> 200 OK
         var validToken = $"fb-valid-{Guid.NewGuid():N}";

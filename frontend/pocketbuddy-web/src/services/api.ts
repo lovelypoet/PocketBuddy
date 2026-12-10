@@ -16,7 +16,7 @@ export const GOOGLE_WEB_CLIENT_ID =
   '997925479962-0iugnd5499ga22tcnrojbrthgah83hu3.apps.googleusercontent.com'
 
 export const FACEBOOK_APP_ID =
-  import.meta.env.VITE_FACEBOOK_APP_ID || '1689222949281723'
+  import.meta.env.VITE_FACEBOOK_APP_ID || '1173628198721488'
 
 const http = axios.create({
   baseURL: API_BASE_URL,

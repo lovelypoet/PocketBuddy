@@ -14,8 +14,10 @@ public sealed class FacebookAuthVerifier(
 
     public async Task<ExternalUserInfo?> VerifyAsync(string token, CancellationToken cancellationToken = default)
     {
-        var fb = options.Value.Facebook;
-        if (string.IsNullOrWhiteSpace(fb.AppId) || string.IsNullOrWhiteSpace(fb.AppSecret))
+        var appId = options.Value.Facebook.AppId?.Trim();
+        var appSecret = options.Value.Facebook.AppSecret?.Trim();
+
+        if (string.IsNullOrWhiteSpace(appId) || string.IsNullOrWhiteSpace(appSecret))
         {
             throw new InvalidOperationException(
                 "ExternalAuth:Facebook:AppId and ExternalAuth:Facebook:AppSecret must be configured for Facebook login.");
@@ -24,27 +26,55 @@ public sealed class FacebookAuthVerifier(
         try
         {
             var client = httpClientFactory.CreateClient(nameof(FacebookAuthVerifier));
-            var appAccessToken = $"{fb.AppId}|{fb.AppSecret}";
+            var appAccessToken = $"{appId}|{appSecret}";
 
             var debugUrl =
-                $"https://graph.facebook.com/debug_token?input_token={Uri.EscapeDataString(token)}&access_token={Uri.EscapeDataString(appAccessToken)}";
+                $"https://graph.facebook.com/v21.0/debug_token?input_token={Uri.EscapeDataString(token)}&access_token={Uri.EscapeDataString(appAccessToken)}";
 
-            var debugResponse = await client.GetFromJsonAsync<FacebookDebugTokenEnvelope>(debugUrl, cancellationToken);
+            using var debugHttpResponse = await client.GetAsync(debugUrl, cancellationToken);
+            if (!debugHttpResponse.IsSuccessStatusCode)
+            {
+                var errorBody = await debugHttpResponse.Content.ReadAsStringAsync(cancellationToken);
+                logger.LogWarning(
+                    "Facebook debug_token failed with HTTP {StatusCode} for AppId {AppId}. Response: {ErrorBody}",
+                    (int)debugHttpResponse.StatusCode,
+                    appId,
+                    errorBody);
+                return null;
+            }
+
+            var debugResponse = await debugHttpResponse.Content.ReadFromJsonAsync<FacebookDebugTokenEnvelope>(cancellationToken);
             var debugData = debugResponse?.Data;
 
             if (debugData is null
                 || !debugData.IsValid
-                || !string.Equals(debugData.AppId, fb.AppId, StringComparison.Ordinal)
+                || !string.Equals(debugData.AppId, appId, StringComparison.Ordinal)
                 || string.IsNullOrWhiteSpace(debugData.UserId))
             {
-                logger.LogWarning("Facebook access token failed debug_token validation.");
+                logger.LogWarning(
+                    "Facebook access token failed validation. IsValid={IsValid}, ExpectedAppId={ExpectedAppId}, TokenAppId={TokenAppId}, HasUserId={HasUserId}",
+                    debugData?.IsValid,
+                    appId,
+                    debugData?.AppId,
+                    !string.IsNullOrWhiteSpace(debugData?.UserId));
                 return null;
             }
 
             var meUrl =
-                $"https://graph.facebook.com/me?fields=id,name,email&access_token={Uri.EscapeDataString(token)}";
+                $"https://graph.facebook.com/v21.0/me?fields=id,name,email&access_token={Uri.EscapeDataString(token)}";
 
-            var me = await client.GetFromJsonAsync<FacebookMeResponse>(meUrl, cancellationToken);
+            using var meHttpResponse = await client.GetAsync(meUrl, cancellationToken);
+            if (!meHttpResponse.IsSuccessStatusCode)
+            {
+                var errorBody = await meHttpResponse.Content.ReadAsStringAsync(cancellationToken);
+                logger.LogWarning(
+                    "Facebook /me failed with HTTP {StatusCode}. Response: {ErrorBody}",
+                    (int)meHttpResponse.StatusCode,
+                    errorBody);
+                return null;
+            }
+
+            var me = await meHttpResponse.Content.ReadFromJsonAsync<FacebookMeResponse>(cancellationToken);
             if (me is null || !string.Equals(me.Id, debugData.UserId, StringComparison.Ordinal))
             {
                 logger.LogWarning("Facebook profile response did not match debug_token user ID.");
