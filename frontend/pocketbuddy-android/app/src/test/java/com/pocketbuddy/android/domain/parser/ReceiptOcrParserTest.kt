@@ -104,6 +104,53 @@ class ReceiptOcrParserTest {
     }
 
     @Test
+    fun `parses Italian Esselunga receipt without letting CONTANTI beat TOTALE COMPLESSIVO or IVA filter OLIVA`() {
+        val result = ReceiptOcrParser.parse(
+            lines = ReceiptOcrParser.sampleEsselungaItLines,
+            categories = categories,
+            accounts = accounts
+        )
+
+        assertEquals("EUR", result.currencyCode)
+        assertEquals(1_435L, result.totalAmountMinor)
+        assertEquals(TotalDetectionMethod.KEYWORD_MATCH, result.totalMethod)
+        assertEquals(LocalDate.of(2026, 12, 9), result.transactionDate)
+        assertEquals("BNP Paribas", result.suggestedAccount?.name)
+        assertEquals(4, result.items.size)
+        assertTrue(result.items[0].name.contains("Oliva", ignoreCase = true))
+        assertEquals(1_435L, result.items.sumOf { it.unitPriceMinor })
+    }
+
+    @Test
+    fun `Tier 3 Smart Max-Amount rescues blurry keyword-less receipt while excluding cash tendered and change`() {
+        val blurryItalianReceipt = listOf(
+            OcrTextLine("TRATTORIA ROMA", 140, 30, 580, 68),
+            OcrTextLine("09/12/2026 20:10", 40, 82, 340, 108),
+            OcrTextLine("Espresso", 40, 140, 260, 168),
+            OcrTextLine("2,50 €", 620, 142, 740, 170),
+            // Smudged TOTAL keyword — Tier 1 cannot match "T0T#L", and other items were unreadable
+            OcrTextLine("T0T#L", 40, 260, 210, 304),
+            OcrTextLine("14,35 €", 570, 262, 740, 306),
+            // Cash tendered is larger (20,00) but MUST be ignored by Smart Max-Amount
+            OcrTextLine("CONTANTI", 40, 326, 240, 354),
+            OcrTextLine("20,00 €", 600, 328, 740, 356),
+            OcrTextLine("RESTO", 40, 370, 200, 398),
+            OcrTextLine("5,65 €", 620, 372, 740, 400),
+            OcrTextLine("P.IVA 01255720169", 40, 420, 420, 446)
+        )
+
+        val result = ReceiptOcrParser.parse(
+            lines = blurryItalianReceipt,
+            categories = categories,
+            accounts = accounts
+        )
+
+        assertEquals("EUR", result.currencyCode)
+        assertEquals(1_435L, result.totalAmountMinor)
+        assertEquals(TotalDetectionMethod.SMART_MAX_AMOUNT, result.totalMethod)
+    }
+
+    @Test
     fun `handles empty OCR input gracefully without throwing`() {
         val result = ReceiptOcrParser.parse(
             lines = emptyList(),

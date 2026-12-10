@@ -34,7 +34,9 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
@@ -77,7 +79,9 @@ import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.parser.OcrTextLine
 import com.pocketbuddy.android.domain.parser.ReceiptOcrParser
 import com.pocketbuddy.android.domain.parser.ReceiptParseResult
+import com.pocketbuddy.android.domain.parser.TotalDetectionMethod
 import com.pocketbuddy.android.services.ReceiptOcrService
+import com.pocketbuddy.android.services.ReceiptTranslationHelper
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 
@@ -97,7 +101,9 @@ fun ReceiptScannerSheet(
     val scrollState = rememberScrollState()
 
     var isProcessing by remember { mutableStateOf(false) }
+    var isTranslatingOffline by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var infoMessage by remember { mutableStateOf<String?>(null) }
     var parsedResult by remember { mutableStateOf<ReceiptParseResult?>(null) }
     var activeSampleTag by remember { mutableStateOf<String?>(null) }
 
@@ -105,6 +111,7 @@ fun ReceiptScannerSheet(
         scope.launch {
             isProcessing = true
             errorMessage = null
+            infoMessage = null
             activeSampleTag = null
             val ocrResult = ReceiptOcrService.extractLinesFromUri(context, uri)
             isProcessing = false
@@ -135,6 +142,41 @@ fun ReceiptScannerSheet(
                     )
                 }
             )
+        }
+    }
+
+    fun runOfflineTranslation() {
+        val current = parsedResult ?: return
+        if (isTranslatingOffline || current.items.isEmpty()) return
+        scope.launch {
+            isTranslatingOffline = true
+            errorMessage = null
+            infoMessage = null
+            ReceiptTranslationHelper.translateReceiptOffline(current, lang).fold(
+                onSuccess = { translated ->
+                    parsedResult = translated
+                    val translatedCount = translated.items.count { it.originalName != null }
+                    val srcLangUpper = translated.detectedLanguage?.uppercase()
+                    infoMessage = if (translatedCount > 0) {
+                        lang.tr(
+                            "Đã dịch trên máy $translatedCount món${srcLangUpper?.let { " ($it → VI)" } ?: ""} · 0đ, không gửi ảnh lên mạng!",
+                            "Translated $translatedCount items on-device${srcLangUpper?.let { " ($it → EN)" } ?: ""} · 100% private!"
+                        )
+                    } else {
+                        lang.tr(
+                            "Tên món đã ở ngôn ngữ hiện tại hoặc chưa cần dịch thêm.",
+                            "Item names are already in your current language."
+                        )
+                    }
+                },
+                onFailure = {
+                    errorMessage = lang.tr(
+                        "Cần có mạng ở lần đầu dịch mỗi ngoại ngữ để tải gói ML Kit (~30 MB), sau đó sẽ dịch 100% offline.",
+                        "First-time translation for a language needs internet once to download the ~30 MB ML Kit pack, then works 100% offline."
+                    )
+                }
+            )
+            isTranslatingOffline = false
         }
     }
 
@@ -224,7 +266,7 @@ fun ReceiptScannerSheet(
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
-                                text = tr("Trên thiết bị", "On-device"),
+                                text = tr("Offline · 0đ", "On-device"),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -235,8 +277,8 @@ fun ReceiptScannerSheet(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = tr(
-                            "Tự động đọc tổng tiền, cửa hàng & tách từng món · 100% riêng tư",
-                            "Auto-extracts total, merchant & line items · 100% private"
+                            "Đọc tổng tiền & dịch tên món 100% trên máy · Hỗ trợ VI, EN, FR, IT, DE, ES",
+                            "100% private on-device OCR & translation · Supports VI, EN, FR, IT, DE, ES"
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -254,7 +296,7 @@ fun ReceiptScannerSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 540.dp)
+                    .heightIn(max = 550.dp)
                     .verticalScroll(scrollState)
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -279,6 +321,7 @@ fun ReceiptScannerSheet(
                         highlighted = false,
                         onClick = {
                             errorMessage = null
+                            infoMessage = null
                             photoPickerLauncher.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
@@ -287,34 +330,47 @@ fun ReceiptScannerSheet(
                     )
                 }
 
-                // 2. One-Tap Sample Receipts Row (WinMart VND & Carrefour EUR)
+                // 2. One-Tap Sample Receipts Row (WinMart VND, Carrefour FR, Esselunga IT)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = tr("Hoặc xem thử hóa đơn mẫu:", "Or preview a sample receipt:"),
+                        text = tr("Hoặc xem thử hóa đơn mẫu (kèm dịch Offline):", "Or preview a multilingual sample receipt:"),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         SampleReceiptChip(
-                            label = "WinMart+ (VND)",
+                            label = "WinMart+",
                             selected = activeSampleTag == "winmart",
                             onClick = {
                                 errorMessage = null
+                                infoMessage = null
                                 activeSampleTag = "winmart"
                                 parsedResult = onParseOcrLines(ReceiptOcrParser.sampleWinMartVndLines)
                             },
                             modifier = Modifier.weight(1f)
                         )
                         SampleReceiptChip(
-                            label = "Carrefour (EUR)",
+                            label = "Carrefour (FR)",
                             selected = activeSampleTag == "carrefour",
                             onClick = {
                                 errorMessage = null
+                                infoMessage = null
                                 activeSampleTag = "carrefour"
                                 parsedResult = onParseOcrLines(ReceiptOcrParser.sampleCarrefourEurLines)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        SampleReceiptChip(
+                            label = "Esselunga (Ý)",
+                            selected = activeSampleTag == "esselunga",
+                            onClick = {
+                                errorMessage = null
+                                infoMessage = null
+                                activeSampleTag = "esselunga"
+                                parsedResult = onParseOcrLines(ReceiptOcrParser.sampleEsselungaItLines)
                             },
                             modifier = Modifier.weight(1f)
                         )
@@ -350,7 +406,35 @@ fun ReceiptScannerSheet(
                     }
                 }
 
-                // 4. Error Banner
+                // 4a. Info Banner (translation feedback)
+                infoMessage?.let { msg ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = msg,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                // 4b. Error Banner
                 errorMessage?.let { msg ->
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -392,7 +476,7 @@ fun ReceiptScannerSheet(
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            // Merchant + Currency + Date
+                            // Merchant + Currency + Detected Language + Date
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -449,20 +533,20 @@ fun ReceiptScannerSheet(
                                     }
                                 }
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    if (activeSampleTag != null) {
+                                    result.detectedLanguage?.takeIf { it.isNotBlank() }?.let { code ->
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
                                             color = MaterialTheme.colorScheme.surfaceVariant
                                         ) {
                                             Text(
-                                                text = tr("Mẫu thử", "Sample"),
+                                                text = code.uppercase(),
                                                 style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Medium,
+                                                fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                                             )
                                         }
                                     }
@@ -481,37 +565,52 @@ fun ReceiptScannerSheet(
                                 }
                             }
 
-                            // Grand Total Strip (calm Nordic Forest/Sage — red reserved for discrepancies/errors)
+                            // Grand Total Strip
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
                             ) {
-                                Row(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Text(
-                                        text = tr("Tổng hóa đơn", "Receipt total"),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = result.totalAmountMinor?.let {
-                                            CurrencyConverter.formatMoney(it, result.currencyCode)
-                                        } ?: tr("Chưa nhận diện", "Not detected"),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = tr("Tổng hóa đơn", "Receipt total"),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = result.totalAmountMinor?.let {
+                                                CurrencyConverter.formatMoney(it, result.currencyCode)
+                                            } ?: tr("Chưa nhận diện", "Not detected"),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    if (result.totalMethod == TotalDetectionMethod.SMART_MAX_AMOUNT) {
+                                        Text(
+                                            text = tr(
+                                                "Ước tính từ số tiền lớn nhất hợp lệ (đã lọc tiền khách đưa/tiền thừa) — hãy kiểm tra lại nhé.",
+                                                "Estimated from the largest valid amount (cash tendered/change excluded) — please double-check."
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFFB45309)
+                                        )
+                                    }
                                 }
                             }
 
-                            // Transparent Cross-Currency Wallet Conversion Notice (when receipt currency != matched wallet currency)
+                            // Transparent Cross-Currency Wallet Conversion Notice
                             val matchedWallet = result.suggestedAccount
                             if (matchedWallet != null &&
                                 result.totalAmountMinor != null &&
@@ -553,7 +652,7 @@ fun ReceiptScannerSheet(
                                 }
                             }
 
-                            // Extracted Line Items List
+                            // Extracted Line Items List + 1-Tap Offline ML Kit Translate
                             if (result.items.isNotEmpty()) {
                                 val itemsSum = result.items.sumOf { it.unitPriceMinor }
                                 val isExactMatch = result.totalAmountMinor != null && itemsSum == result.totalAmountMinor
@@ -574,40 +673,98 @@ fun ReceiptScannerSheet(
                                     )
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = if (isExactMatch) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
-                                            contentDescription = null,
-                                            tint = if (isExactMatch) financeColors.income else Color(0xFFB45309),
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text(
-                                            text = if (isExactMatch) {
-                                                tr("Khớp tổng tiền", "Total matched")
-                                            } else {
-                                                tr("Kiểm tra món", "Check items")
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Medium,
-                                            color = if (isExactMatch) financeColors.income else Color(0xFFB45309)
-                                        )
+                                        Surface(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .clickable(enabled = !isTranslatingOffline) {
+                                                    runOfflineTranslation()
+                                                },
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = MaterialTheme.colorScheme.primaryContainer
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                if (isTranslatingOffline) {
+                                                    CircularProgressIndicator(
+                                                        modifier = Modifier.size(12.dp),
+                                                        strokeWidth = 1.8.dp,
+                                                        color = MaterialTheme.colorScheme.primary
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Translate,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(13.dp)
+                                                    )
+                                                }
+                                                Text(
+                                                    text = if (isTranslatingOffline) {
+                                                        tr("Đang dịch...", "Translating...")
+                                                    } else {
+                                                        tr("Dịch tên món", "Translate")
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isExactMatch) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+                                                contentDescription = null,
+                                                tint = if (isExactMatch) financeColors.income else Color(0xFFB45309),
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = if (isExactMatch) {
+                                                    tr("Khớp tổng", "Matched")
+                                                } else {
+                                                    tr("Kiểm tra", "Check")
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = if (isExactMatch) financeColors.income else Color(0xFFB45309)
+                                            )
+                                        }
                                     }
                                 }
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     result.items.forEach { item ->
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
-                                                text = item.name,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = item.name,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = if (item.originalName != null) FontWeight.Medium else FontWeight.Normal,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (!item.originalName.isNullOrBlank() &&
+                                                    !item.originalName.equals(item.name, ignoreCase = true)
+                                                ) {
+                                                    Text(
+                                                        text = item.originalName,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Text(
                                                 text = CurrencyConverter.formatMoney(item.unitPriceMinor, result.currencyCode),
@@ -750,12 +907,12 @@ private fun SampleReceiptChip(
         )
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,

@@ -25,10 +25,18 @@ data class OcrTextLine(
     val height: Int get() = (bottom - top).coerceAtLeast(1)
 }
 
+enum class TotalDetectionMethod {
+    KEYWORD_MATCH,
+    ITEM_SUM,
+    SMART_MAX_AMOUNT,
+    NONE
+}
+
 data class ParsedReceiptItem(
     val name: String,
     val unitPriceMinor: Long,
-    val quantity: Double = 1.0
+    val quantity: Double = 1.0,
+    val originalName: String? = null
 )
 
 data class ReceiptParseResult(
@@ -39,7 +47,9 @@ data class ReceiptParseResult(
     val items: List<ParsedReceiptItem>,
     val suggestedCategory: CategoryEntity?,
     val suggestedAccount: AccountEntity?,
-    val rawLineCount: Int
+    val rawLineCount: Int,
+    val totalMethod: TotalDetectionMethod = TotalDetectionMethod.NONE,
+    val detectedLanguage: String? = null
 ) {
     val hasExtractedData: Boolean
         get() = (totalAmountMinor != null && totalAmountMinor > 0L) || items.isNotEmpty() || !merchantName.isNullOrBlank()
@@ -50,13 +60,15 @@ data class ReceiptParseResult(
  *
  * Groups OCR bounding-box lines by vertical alignment (`centerY`) into horizontal receipt rows,
  * sorts tokens left-to-right, identifies currency (`VND`, `EUR`, `USD`, `GBP`, `JPY`),
- * extracts merchant, date, grand total, and itemized line items while filtering VAT/change/footer noise.
+ * extracts merchant, date, grand total (Tier 1 multilingual keywords -> Tier 2 item sum ->
+ * Tier 3 filtered Smart Max-Amount fallback), and itemized line items across VI/EN/FR/IT/DE/ES.
  */
 object ReceiptOcrParser {
 
     private data class OcrRow(
         val lines: List<OcrTextLine>,
-        val avgCenterY: Float
+        val avgCenterY: Float,
+        val maxHeight: Int
     ) {
         val fullText: String = lines.joinToString(" ") { it.text.trim() }.replace(Regex("""\s+"""), " ").trim()
     }
@@ -69,6 +81,8 @@ object ReceiptOcrParser {
     // Note: Avoid \b? or quantified zero-width assertions (Android ART ICU compatibility)
     private val dateDmyRegex = Regex("""(?<![0-9])(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})(?![0-9])""")
     private val dateYmdRegex = Regex("""(?<![0-9])(20\d{2})[/.\-](\d{1,2})[/.\-](\d{1,2})(?![0-9])""")
+    private val timeRegex = Regex("""(?<![0-9])\d{1,2}:\d{2}(?::\d{2})?(?![0-9])""")
+    private val longCodeRegex = Regex("""(?<![0-9])\d{8,}(?![0-9])""")
 
     private val decimalPriceRegex = Regex(
         """(?<![0-9])(?:[€$£]\s*)?(\d{1,5})[.,](\d{2})(?:\s*(?:€|eur|\$|usd|£|gbp))?(?![0-9])""",
@@ -87,36 +101,103 @@ object ReceiptOcrParser {
         RegexOption.IGNORE_CASE
     )
 
-    private val strongTotalKeywords = listOf(
+    // Multi-word strong total keywords (substring match)
+    private val strongTotalPhrases = listOf(
+        // Vietnamese
         "tong cong", "tong thanh toan", "thanh toan", "phai tra", "tong tien",
-        "cong tien hang", "tong hoa don", "total ttc", "net a payer", "montant total",
-        "grand total", "amount due", "balance due", "total due", "total"
+        "cong tien hang", "tong hoa don",
+        // French
+        "total ttc", "net a payer", "total a payer", "montant total", "montant a payer", "a payer",
+        // Italian
+        "totale complessivo", "totale euro", "totale eur", "importo pagato",
+        "importo totale", "totale dovuto", "totale da pagare",
+        // German
+        "gesamtbetrag", "zu zahlen", "endbetrag", "rechnungsbetrag", "summe eur",
+        // Spanish
+        "importe total", "total a pagar", "total pagar",
+        // English
+        "grand total", "amount due", "balance due", "total due", "amount paid"
     )
 
-    private val excludedTotalKeywords = listOf(
+    // Single-word total keywords (strict word-boundary match so "subtotale" won't match "totale")
+    private val strongTotalWords = listOf(
+        "total", "totale", "gesamt", "summe"
+    )
+
+    private val excludedTotalPhrases = listOf(
         "subtotal", "sub total", "sub-total", "sous-total", "sous total",
-        "tam tinh", "tong sl", "tong so luong", "total qty", "total items", "so luong"
+        "subtotale", "sub-totale", "zwischensumme", "imponibile",
+        "tam tinh", "tong sl", "tong so luong", "total qty", "total items", "so luong",
+        "totale iva", "totale sconto", "totale punti", "totale articoli", "totale pezzi",
+        "total tva", "totale contanti",
+        "tien khach", "khach dua", "tien thua", "tra lai", "thoi lai",
+        "a rendre", "monnaie rendue"
     )
 
-    private val nonItemKeywords = listOf(
-        "tong cong", "tong tien", "tong thanh toan", "thanh toan", "phai tra", "tam tinh",
-        "total", "subtotal", "sub-total", "sous-total", "net a payer",
+    private val excludedTotalWords = listOf(
+        "contanti", "contante", "resto", "especes", "rendu",
+        "gegeben", "ruckgeld", "efectivo", "cambio", "change", "tendered", "netto"
+    )
+
+    // Rows that must NEVER be selected as Tier 3 Smart Max-Amount (cash tendered, change, tax, fiscal IDs)
+    private val smartMaxExcludedPhrases = listOf(
         "tien khach", "khach dua", "tien mat", "tien thua", "tra lai", "thoi lai",
-        "change", "cash", "card", "visa", "mastercard", "cb ", "sans contact", "bank",
-        "vat", "tva", "thue", "tax", "gtgt",
+        "subtotal", "sub total", "sub-total", "sous-total", "sous total",
+        "subtotale", "sub-totale", "zwischensumme", "imponibile",
+        "giam gia", "chiet khau", "khuyen mai", "diem tich", "tich diem",
+        "ma so thue", "partita iva", "p.iva", "codice fiscale", "c.f.",
+        "documento commerciale", "a rendre", "sans contact", "kartenzahlung", "barzahlung",
+        "so dien thoai", "dien thoai", "hotline", "so hd", "ma gd", "so phieu"
+    )
+
+    private val smartMaxExcludedWords = listOf(
+        "contanti", "contante", "resto", "especes", "rendu", "monnaie",
+        "gegeben", "ruckgeld", "efectivo", "cambio", "change", "cash", "tendered",
+        "iva", "tva", "vat", "tax", "thue", "gtgt", "mwst", "ust",
+        "sconto", "discount", "remise", "rabatt", "descuento", "voucher", "saving", "points",
+        "mst", "siret", "cif", "nif", "tel", "sdt", "fax", "netto"
+    )
+
+    // Unambiguous multi-character phrases that mark non-item rows
+    private val nonItemPhrases = listOf(
+        "tong cong", "tong tien", "tong thanh toan", "thanh toan", "phai tra", "tam tinh",
+        "subtotal", "sub-total", "sous-total", "subtotale", "sub-totale", "zwischensumme",
+        "net a payer", "a payer", "totale complessivo", "importo pagato", "importo totale",
+        "gesamtbetrag", "zu zahlen", "endbetrag", "importe total", "total a pagar",
+        "tien khach", "khach dua", "tien mat", "tien thua", "tra lai", "thoi lai",
+        "sans contact", "a rendre", "monnaie rendue", "carte bancaire",
+        "partita iva", "p.iva", "codice fiscale", "documento commerciale", "pagobancomat",
+        "barzahlung", "ec-karte", "kartenzahlung", "ust-id", "kassenbon", "vielen dank",
         "giam gia", "chiet khau", "khuyen mai", "discount", "saving", "voucher",
         "diem tich", "tich diem", "points", "member",
-        "hoa don", "phieu thanh toan", "phieu tinh tien", "receipt", "invoice",
-        "mst", "ma so thue", "siret", "hotline", "tel", "sdt", "dien thoai",
-        "cam on", "hen gap lai", "merci", "thank you", "welcome",
-        "ngay", "gio", "date", "time", "thu ngan", "cashier", "quay", "so hd",
-        "ten hang", "don gia", "thanh tien", "so luong", "sl ", "dvt", "qty", "price"
+        "hoa don", "phieu thanh toan", "phieu tinh tien", "receipt", "invoice", "scontrino", "factura",
+        "ma so thue", "siret", "hotline", "dien thoai",
+        "cam on", "hen gap lai", "merci", "thank you", "welcome", "grazie", "arrivederci", "gracias", "vuelva pronto",
+        "thu ngan", "cashier", "quay", "so hd", "operatore",
+        "ten hang", "don gia", "thanh tien", "so luong", "dvt"
     )
 
-    private val headerSkipKeywords = listOf(
+    // Short tokens matched with strict word boundaries so e.g. "OLIVA" is NOT matched by "iva"!
+    private val nonItemWords = listOf(
+        "total", "totale", "gesamt", "summe", "imponibile", "netto",
+        "contanti", "contante", "resto", "bancomat", "carta", "pagamento",
+        "especes", "rendu", "monnaie", "cb", "visa", "mastercard", "cash", "card", "bank", "change", "tendered",
+        "gegeben", "ruckgeld", "efectivo", "cambio", "tarjeta", "pagado",
+        "vat", "tva", "iva", "thue", "tax", "gtgt", "mwst", "ust", "aliquota",
+        "sconto", "risparmio", "omaggio", "remise", "reduction", "rabatt", "descuento", "ahorro",
+        "mst", "tel", "sdt", "cif", "nif", "cassa", "danke",
+        "ngay", "gio", "date", "time", "sl", "qty", "price"
+    )
+
+    private val headerSkipPhrases = listOf(
         "hoa don", "phieu thanh toan", "phieu tinh tien", "receipt", "invoice",
-        "mst", "ma so thue", "siret", "sdt", "tel", "hotline", "dc:", "dia chi",
-        "address", "ngay", "date", "gio", "thu ngan", "cashier", "quay", "so hd"
+        "documento commerciale", "scontrino", "kassenbon", "factura",
+        "ma so thue", "partita iva", "p.iva", "codice fiscale", "siret",
+        "hotline", "dc:", "dia chi", "address", "thu ngan", "cashier", "so hd"
+    )
+
+    private val headerSkipWords = listOf(
+        "mst", "sdt", "tel", "ngay", "date", "gio", "quay", "cassa", "cif", "nif"
     )
 
     fun parse(
@@ -138,18 +219,43 @@ object ReceiptOcrParser {
                 suggestedCategory = null,
                 suggestedAccount = accounts.firstOrNull { it.currencyCode.equals(defaultCurrency, ignoreCase = true) }
                     ?: accounts.firstOrNull(),
-                rawLineCount = 0
+                rawLineCount = 0,
+                totalMethod = TotalDetectionMethod.NONE
             )
         }
 
-        val rows = groupIntoRows(cleanLines)
+        val heights = cleanLines.map { it.height }.sorted()
+        val medianHeight = heights[heights.size / 2]
+        val rows = groupIntoRows(cleanLines, medianHeight)
         val allText = rows.joinToString("\n") { it.fullText }
         val currencyCode = detectCurrency(allText, defaultCurrency)
         val merchant = extractMerchant(rows)
         val date = extractDate(rows)
-        val total = extractTotal(rows, currencyCode)
-        val items = extractLineItems(rows, currencyCode, merchant, total)
-        val resolvedTotal = total ?: items.sumOf { it.unitPriceMinor }.takeIf { it > 0L }
+
+        // Tier 1: Strong multilingual Total keyword match (bottom-up)
+        val tier1Total = extractTotal(rows, currencyCode)
+
+        // Extract line items using Tier 1 total as sanity upper bound if available
+        val items = extractLineItems(rows, currencyCode, merchant, tier1Total, medianHeight)
+        val itemsSum = items.sumOf { it.unitPriceMinor }.takeIf { it > 0L }
+
+        // Tier 2 (item sum) & Tier 3 (Smart Max-Amount fallback for blurry/unlabelled totals)
+        val (resolvedTotal, totalMethod) = when {
+            tier1Total != null && tier1Total > 0L -> tier1Total to TotalDetectionMethod.KEYWORD_MATCH
+            else -> {
+                val smartMax = extractSmartMaxAmount(rows, currencyCode, medianHeight)
+                when {
+                    items.size >= 2 && itemsSum != null && (smartMax == null || itemsSum >= smartMax) ->
+                        itemsSum to TotalDetectionMethod.ITEM_SUM
+                    smartMax != null && smartMax > 0L && (itemsSum == null || smartMax > itemsSum) ->
+                        smartMax to TotalDetectionMethod.SMART_MAX_AMOUNT
+                    itemsSum != null ->
+                        itemsSum to TotalDetectionMethod.ITEM_SUM
+                    else ->
+                        null to TotalDetectionMethod.NONE
+                }
+            }
+        }
 
         val merchantCategory = merchant?.takeIf { it.isNotBlank() }?.let { m ->
             VietnameseQuickAddParser.predictCategory(
@@ -185,13 +291,12 @@ object ReceiptOcrParser {
             items = items,
             suggestedCategory = suggestedCategory,
             suggestedAccount = suggestedAccount,
-            rawLineCount = cleanLines.size
+            rawLineCount = cleanLines.size,
+            totalMethod = totalMethod
         )
     }
 
-    private fun groupIntoRows(lines: List<OcrTextLine>): List<OcrRow> {
-        val heights = lines.map { it.height }.sorted()
-        val medianHeight = heights[heights.size / 2]
+    private fun groupIntoRows(lines: List<OcrTextLine>, medianHeight: Int): List<OcrRow> {
         val yTolerance = (medianHeight * 0.65f).coerceAtLeast(8f)
 
         val sortedByY = lines.sortedBy { it.centerY }
@@ -213,7 +318,8 @@ object ReceiptOcrParser {
             val ordered = bucket.sortedBy { it.left }
             OcrRow(
                 lines = ordered,
-                avgCenterY = ordered.map { it.centerY }.average().toFloat()
+                avgCenterY = ordered.map { it.centerY }.average().toFloat(),
+                maxHeight = ordered.maxOf { it.height }
             )
         }
     }
@@ -222,12 +328,15 @@ object ReceiptOcrParser {
         val norm = FormatUtils.normalizeVietnamese(allText)
         return when {
             allText.contains('€') || containsWord(norm, "eur") || containsWord(norm, "euro") ||
-                containsWord(norm, "ttc") || containsWord(norm, "tva") -> "EUR"
+                containsWord(norm, "ttc") || containsWord(norm, "tva") || containsWord(norm, "iva") ||
+                containsWord(norm, "mwst") || norm.contains("totale complessivo") ||
+                norm.contains("scontrino") || norm.contains("kassenbon") ||
+                norm.contains("importe total") -> "EUR"
             allText.contains('£') || containsWord(norm, "gbp") -> "GBP"
             allText.contains('¥') || containsWord(norm, "jpy") -> "JPY"
             allText.contains('$') || containsWord(norm, "usd") -> "USD"
             allText.contains('đ', ignoreCase = true) || containsWord(norm, "vnd") ||
-                containsWord(norm, "tong cong") || containsWord(norm, "thanh toan") ||
+                norm.contains("tong cong") || norm.contains("thanh toan") ||
                 vndGroupedPriceRegex.containsMatchIn(allText) -> "VND"
             else -> SupportedCurrencies.of(defaultCurrency).code
         }
@@ -238,13 +347,16 @@ object ReceiptOcrParser {
             val text = row.fullText.trim()
             if (text.length < 3 || text.length > 48) continue
             val norm = FormatUtils.normalizeVietnamese(text)
-            if (headerSkipKeywords.any { norm.contains(it) }) continue
+            if (headerSkipPhrases.any { norm.contains(it) }) continue
+            if (headerSkipWords.any { containsWord(norm, it) }) continue
             // Skip lines that are mostly digits, dates, or punctuation
             val letterCount = text.count { it.isLetter() }
             if (letterCount < 3 || letterCount * 2 < text.replace(" ", "").length) continue
-            // Skip street addresses
+            // Skip street addresses (VI/FR/IT/DE/ES)
             if (norm.startsWith("so ") || norm.contains("phuong ") || norm.contains("quan ") ||
-                norm.contains("rue ") || norm.contains("avenue ") || norm.contains("boulevard ")
+                norm.contains("rue ") || norm.contains("avenue ") || norm.contains("boulevard ") ||
+                norm.startsWith("via ") || norm.contains("piazza ") || norm.contains("corso ") ||
+                norm.contains("str.") || norm.contains("strasse ") || norm.startsWith("calle ")
             ) continue
             return prettifyMerchant(text)
         }
@@ -293,10 +405,10 @@ object ReceiptOcrParser {
         // Scan bottom-up so the final Grand Total beats earlier subtotals
         for (i in rows.lastIndex downTo 0) {
             val norm = FormatUtils.normalizeVietnamese(rows[i].fullText)
-            if (excludedTotalKeywords.any { norm.contains(it) }) continue
-            val isTotalRow = strongTotalKeywords.any { kw ->
-                if (kw == "total") containsWord(norm, "total") else norm.contains(kw)
-            }
+            if (excludedTotalPhrases.any { norm.contains(it) }) continue
+            if (excludedTotalWords.any { containsWord(norm, it) }) continue
+            val isTotalRow = strongTotalPhrases.any { norm.contains(it) } ||
+                strongTotalWords.any { containsWord(norm, it) }
             if (!isTotalRow) continue
 
             val pricesOnRow = extractPrices(rows[i].fullText, currencyCode)
@@ -305,32 +417,97 @@ object ReceiptOcrParser {
             }
             // Some receipts print TOTAL on one line and the bold number on the next row
             if (i + 1 < rows.size) {
-                val nextPrices = extractPrices(rows[i + 1].fullText, currencyCode)
-                if (nextPrices.isNotEmpty()) {
-                    return nextPrices.last().amountMinor
+                val nextNorm = FormatUtils.normalizeVietnamese(rows[i + 1].fullText)
+                val nextIsExcluded = excludedTotalPhrases.any { nextNorm.contains(it) } ||
+                    excludedTotalWords.any { containsWord(nextNorm, it) }
+                if (!nextIsExcluded) {
+                    val nextPrices = extractPrices(rows[i + 1].fullText, currencyCode)
+                    if (nextPrices.isNotEmpty()) {
+                        return nextPrices.last().amountMinor
+                    }
                 }
             }
         }
         return null
     }
 
+    /**
+     * Tier 3 Smart Max-Amount Fallback:
+     * Only invoked when Tier 1 multilingual total keywords didn't match (e.g., blurred/crumpled TOTAL label).
+     * Filters out Cash Tendered, Change, Tax/VAT, Discount, Subtotal, Dates, Timestamps, and Fiscal IDs/Barcodes,
+     * then selects the largest safe monetary candidate (tie-breaking by taller font height and lower receipt position).
+     */
+    private fun extractSmartMaxAmount(
+        rows: List<OcrRow>,
+        currencyCode: String,
+        medianHeight: Int
+    ): Long? {
+        data class Candidate(
+            val amountMinor: Long,
+            val isTallFont: Boolean,
+            val rowIndex: Int
+        )
+
+        val candidates = mutableListOf<Candidate>()
+        for (i in rows.indices) {
+            val row = rows[i]
+            val text = row.fullText
+            val norm = FormatUtils.normalizeVietnamese(text)
+            if (norm.isBlank()) continue
+            if (smartMaxExcludedPhrases.any { norm.contains(it) }) continue
+            if (smartMaxExcludedWords.any { containsWord(norm, it) }) continue
+            if (dateDmyRegex.containsMatchIn(text) || dateYmdRegex.containsMatchIn(text)) continue
+            if (longCodeRegex.containsMatchIn(text)) continue
+            // Skip pure timestamp rows without currency cues
+            if (timeRegex.containsMatchIn(text) && !text.contains('€') && !text.contains('$') && !text.contains('đ', ignoreCase = true)) {
+                continue
+            }
+
+            val prices = extractPrices(text, currencyCode)
+            if (prices.isEmpty()) continue
+            val rowMax = prices.maxOf { it.amountMinor }
+            if (rowMax <= 0L) continue
+
+            candidates += Candidate(
+                amountMinor = rowMax,
+                isTallFont = row.maxHeight >= (medianHeight * 1.15f),
+                rowIndex = i
+            )
+        }
+
+        if (candidates.isEmpty()) return null
+        return candidates
+            .sortedWith(
+                compareByDescending<Candidate> { it.amountMinor }
+                    .thenByDescending { it.isTallFont }
+                    .thenByDescending { it.rowIndex }
+            )
+            .first()
+            .amountMinor
+    }
+
     private fun extractLineItems(
         rows: List<OcrRow>,
         currencyCode: String,
         merchantName: String?,
-        grandTotalMinor: Long?
+        grandTotalMinor: Long?,
+        medianHeight: Int
     ): List<ParsedReceiptItem> {
         val normMerchant = merchantName?.let { FormatUtils.normalizeVietnamese(it) }.orEmpty()
         val items = mutableListOf<ParsedReceiptItem>()
 
         for (row in rows) {
+            // Double-height bold thermal font rows are headers or Grand Totals, never normal line items
+            if (row.maxHeight >= (medianHeight * 1.30f)) continue
             val text = row.fullText
             val norm = FormatUtils.normalizeVietnamese(text)
             if (norm.isBlank()) continue
             if (normMerchant.isNotEmpty() && norm == normMerchant) continue
-            if (nonItemKeywords.any { kw -> norm.contains(kw) }) continue
-            // Skip lines that look like pure dates or phone numbers
+            if (nonItemPhrases.any { norm.contains(it) }) continue
+            if (nonItemWords.any { containsWord(norm, it) }) continue
+            // Skip lines that look like pure dates or phone numbers/barcodes
             if (dateDmyRegex.containsMatchIn(text) || dateYmdRegex.containsMatchIn(text)) continue
+            if (longCodeRegex.containsMatchIn(text)) continue
 
             val prices = extractPrices(text, currencyCode)
             if (prices.isEmpty()) continue
@@ -430,8 +607,8 @@ object ReceiptOcrParser {
     }
 
     /**
-     * Built-in realistic 2D OCR bounding-box samples (Vietnamese WinMart VND & French Carrefour EUR)
-     * so users & reviewers can preview 2D line-item extraction in 1 tap without needing a paper receipt.
+     * Built-in realistic 2D OCR bounding-box samples (Vietnamese WinMart VND, French Carrefour EUR,
+     * and Italian Esselunga EUR) so users can preview multilingual 2D extraction & translation in 1 tap.
      */
     val sampleWinMartVndLines: List<OcrTextLine> = listOf(
         OcrTextLine("WinMart+ Cầu Giấy", 120, 40, 680, 82),
@@ -473,5 +650,31 @@ object ReceiptOcrParser {
         OcrTextLine("CB SANS CONTACT", 40, 510, 360, 540),
         OcrTextLine("11,00 €", 590, 512, 740, 542),
         OcrTextLine("MERCI DE VOTRE VISITE", 160, 575, 640, 605)
+    )
+
+    val sampleEsselungaItLines: List<OcrTextLine> = listOf(
+        OcrTextLine("ESSELUNGA MILANO", 120, 40, 660, 82),
+        OcrTextLine("Via Lorenteggio 219", 150, 96, 610, 124),
+        OcrTextLine("P.IVA 01255720169", 160, 134, 580, 160),
+        OcrTextLine("DOCUMENTO COMMERCIALE", 120, 170, 640, 198),
+        OcrTextLine("09/12/2026 19:22", 40, 208, 390, 236),
+        OcrTextLine("Olio Extra Vergine d'Oliva", 40, 260, 500, 290),
+        OcrTextLine("6,50 €", 620, 262, 740, 292),
+        OcrTextLine("Acqua Naturale 1.5L", 40, 308, 460, 338),
+        OcrTextLine("1,45 €", 620, 310, 740, 340),
+        OcrTextLine("Prosciutto Crudo Parma", 40, 356, 480, 386),
+        OcrTextLine("4,20 €", 620, 358, 740, 388),
+        OcrTextLine("Pasta Barilla Rigatoni", 40, 404, 470, 434),
+        OcrTextLine("2,20 €", 620, 406, 740, 436),
+        OcrTextLine("SUBTOTALE", 40, 462, 260, 490),
+        OcrTextLine("14,35 €", 600, 464, 740, 492),
+        OcrTextLine("TOTALE COMPLESSIVO", 40, 512, 420, 552),
+        OcrTextLine("14,35 €", 580, 514, 740, 554),
+        OcrTextLine("CONTANTI", 40, 568, 240, 596),
+        OcrTextLine("20,00 €", 600, 570, 740, 598),
+        OcrTextLine("RESTO", 40, 612, 200, 640),
+        OcrTextLine("5,65 €", 620, 614, 740, 642),
+        OcrTextLine("IVA 10% 1,30", 40, 658, 310, 684),
+        OcrTextLine("GRAZIE E ARRIVEDERCI", 150, 710, 620, 738)
     )
 }
