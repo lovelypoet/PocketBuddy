@@ -395,12 +395,7 @@ fun AccountsScreen(
         val currInfo = SupportedCurrencies.of(currencyCode)
         val compatibleApps = remember(type) { SupportedVietnameseBanks.forWalletType(type) }
 
-        val namePlaceholder = when (type) {
-            AccountType.CASH -> tr("VD: Tiền mặt, Quỹ chi tiêu...", "e.g., Cash, Daily wallet...")
-            AccountType.BANK -> tr("VD: Tài khoản ngân hàng...", "e.g., Main bank account...")
-            AccountType.E_WALLET -> tr("VD: Ví điện tử...", "e.g., Digital wallet...")
-            AccountType.CREDIT_CARD -> tr("VD: Thẻ tín dụng...", "e.g., Credit card...")
-        }
+        val namePlaceholder = tr("Tên ví", "Wallet name")
 
         val parsedTargetBalanceMinor = remember(balanceText, currencyCode) {
             CurrencyConverter.parseMajorInputToMinor(balanceText, currencyCode) ?: 0L
@@ -411,17 +406,7 @@ fun AccountsScreen(
             0L
         }
 
-        val balanceHelperText = when {
-            type == AccountType.CREDIT_CARD -> tr(
-                "Nhập số âm nếu thẻ đang có dư nợ (VD: -2.000.000)",
-                "Use a negative value if the card carries a balance (e.g., -250)"
-            )
-            currentItem != null -> tr(
-                "Nhập đúng số tiền bạn vừa đếm được — ví sẽ cập nhật thẳng mà không trừ lại các khoản chi cũ.",
-                "Enter your actual counted balance — updates directly without re-subtracting past expenses."
-            )
-            else -> null
-        }
+        val balanceHelperText: String? = null
 
         val parserSectionTitle = when (type) {
             AccountType.BANK -> tr("Đọc thông báo ngân hàng", "Parse bank notifications")
@@ -461,16 +446,6 @@ fun AccountsScreen(
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = if (current == null) {
-                                tr("Quản lý tài chính theo cách của bạn.", "Track balances across currencies your way.")
-                            } else {
-                                tr("Cập nhật tên, loại ví hoặc số dư hiện tại.", "Update name, wallet type, or current balance.")
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     if (current != null && accountsWithBalances.size > 1) {
@@ -532,22 +507,12 @@ fun AccountsScreen(
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = tr("Đối soát số dư thực tế", "Reconcile actual balance"),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = tr(
-                                            "Khớp nhanh nếu số dư lệch với thực tế",
-                                            "Quickly align if your real balance differs"
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
-                                    )
-                                }
+                                Text(
+                                    text = tr("Đối soát số dư", "Reconcile balance"),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                             }
                         }
                     }
@@ -617,26 +582,15 @@ fun AccountsScreen(
 
                     // 4. Current / Opening Balance (Large Font + Direct Balance Alignment)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (currentItem != null) {
-                                    tr("Số dư hiện tại", "Current balance")
-                                } else {
-                                    tr("Số dư ban đầu", "Initial balance")
-                                },
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = tr("Để trống = 0", "Blank = 0"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = if (currentItem != null) {
+                                tr("Số dư hiện tại", "Current balance")
+                            } else {
+                                tr("Số dư ban đầu", "Initial balance")
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                         LargeBalanceInputField(
                             value = balanceText,
                             onValueChange = { balanceText = it },
@@ -693,22 +647,12 @@ fun AccountsScreen(
                                             onClick = null
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = tr("Chốt thẳng mốc số dư (Khuyên dùng)", "Update balance directly (Recommended)"),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = tr(
-                                                    "Không tạo giao dịch giả, giữ nguyên báo cáo Thu/Chi.",
-                                                    "No fake transaction, keeps reports clean."
-                                                ),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
+                                        Text(
+                                            text = tr("Chốt thẳng số dư", "Update balance directly"),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
                                     }
                                     Row(
                                         modifier = Modifier

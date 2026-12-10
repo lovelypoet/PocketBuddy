@@ -238,14 +238,6 @@ fun NoteImportSheet(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
-                        Text(
-                            text = tr(
-                                "Chọn file .txt/.md hoặc dán danh sách chi tiêu",
-                                "Pick a .txt/.md file or paste your expense note"
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
                 IconButton(onClick = onDismiss) {
@@ -342,8 +334,8 @@ fun NoteImportSheet(
                             placeholder = {
                                 Text(
                                     text = tr(
-                                        "29/10/2026\nTiền điện thoại: 12.99€\nTiền đi chợ: 13eu + 4.9eu\nMua thuốc: 72eu",
-                                        "29/10/2026\nPhone bill: 12.99€\nGroceries: 13eu + 4.9eu\nCoffee 35k"
+                                        "Dán danh sách chi tiêu vào đây...",
+                                        "Paste your expense notes here..."
                                     ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)

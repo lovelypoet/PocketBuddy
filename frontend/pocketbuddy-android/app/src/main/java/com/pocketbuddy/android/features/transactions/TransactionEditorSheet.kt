@@ -964,19 +964,7 @@ fun TransactionEditorSheet(
                         value = note,
                         onValueChange = { note = it },
                         placeholder = {
-                            Text(
-                                if (type == TransactionType.TRANSFER) {
-                                    tr(
-                                        "VD: Rút tiền mặt, Đổi EUR sang VND...",
-                                        "e.g., ATM cash withdrawal, EUR to VND..."
-                                    )
-                                } else {
-                                    tr(
-                                        "VD: Ăn trưa, Cà phê sáng, Đi siêu thị...",
-                                        "e.g., Lunch, Morning coffee, Groceries..."
-                                    )
-                                }
-                            )
+                            Text(tr("Ghi chú...", "Note..."))
                         },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
@@ -1052,12 +1040,7 @@ fun TransactionEditorSheet(
                                         value = merchantName,
                                         onValueChange = { merchantName = it },
                                         placeholder = {
-                                            Text(
-                                                tr(
-                                                    "VD: Highlands Coffee, Carrefour, WinMart",
-                                                    "e.g., Starbucks, Carrefour, Amazon"
-                                                )
-                                            )
+                                            Text(tr("Tên cửa hàng...", "Merchant name..."))
                                         },
                                         singleLine = true,
                                         shape = RoundedCornerShape(12.dp),

@@ -149,14 +149,6 @@ fun ReconcileWalletSheet(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Text(
-                        text = tr(
-                            "Khớp nhanh số dư trên app với số tiền thực tế hiện có",
-                            "Align your app balance with your real cash or bank balance"
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(
@@ -233,17 +225,7 @@ fun ReconcileWalletSheet(
                         onValueChange = { actualBalanceText = it },
                         currencyCode = currencyCode,
                         placeholder = if (currInfo.decimalDigits > 0) "0,00" else "0",
-                        helperText = if (account.type == AccountType.CREDIT_CARD) {
-                            tr(
-                                "Nhập dấu trừ (-) phía trước nếu thẻ đang có dư nợ thực tế.",
-                                "Include a minus sign (-) if your card currently carries a balance."
-                            )
-                        } else {
-                            tr(
-                                "Nhập đúng số tiền hiện đang có trong ví hoặc app ngân hàng.",
-                                "Enter the exact amount currently in your wallet or bank app."
-                            )
-                        }
+                        helperText = null
                     )
                 }
 
@@ -329,20 +311,14 @@ fun ReconcileWalletSheet(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     ReconcileStrategyOption(
-                        title = tr("Cập nhật thẳng số dư hiện tại (Khuyên dùng)", "Update current balance directly (Recommended)"),
-                        subtitle = tr(
-                            "Đặt ví về đúng số tiền vừa đếm, không tạo giao dịch giả và không làm lệch báo cáo Thu/Chi.",
-                            "Sets your exact counted balance right away without adding fake income or expense entries."
-                        ),
+                        title = tr("Cập nhật thẳng số dư hiện tại", "Update current balance directly"),
+                        subtitle = tr("Không ảnh hưởng báo cáo Thu/Chi", "Does not affect reports"),
                         selected = strategy == ReconcileStrategy.INITIAL_BALANCE_ONLY,
                         onClick = { strategy = ReconcileStrategy.INITIAL_BALANCE_ONLY }
                     )
                     ReconcileStrategyOption(
                         title = tr("Tạo giao dịch điều chỉnh", "Record an adjustment"),
-                        subtitle = tr(
-                            "Ghi 1 khoản Thu/Chi điều chỉnh hôm nay vào mục Chi tiêu khác / Thu nhập khác (có tính vào báo cáo Thu/Chi).",
-                            "Adds one adjustment entry today under Other Income / Other Expense (counted in reports)."
-                        ),
+                        subtitle = tr("Tính vào Thu/Chi tháng này", "Counted in monthly reports"),
                         selected = strategy == ReconcileStrategy.ADJUSTMENT_TRANSACTION,
                         onClick = { strategy = ReconcileStrategy.ADJUSTMENT_TRANSACTION }
                     )
@@ -360,12 +336,7 @@ fun ReconcileWalletSheet(
                             value = note,
                             onValueChange = { note = it },
                             placeholder = {
-                                Text(
-                                    tr(
-                                        "VD: Kiểm đếm tiền mặt cuối tuần...",
-                                        "e.g., Weekend cash count"
-                                    )
-                                )
+                                Text(tr("Ghi chú...", "Note..."))
                             },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),

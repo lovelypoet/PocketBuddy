@@ -89,7 +89,6 @@ import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.parser.EditableReceiptItem
 import com.pocketbuddy.android.domain.parser.OcrTextLine
 import com.pocketbuddy.android.domain.parser.ParsedReceiptItem
-import com.pocketbuddy.android.domain.parser.ReceiptOcrParser
 import com.pocketbuddy.android.domain.parser.ReceiptParseResult
 import com.pocketbuddy.android.domain.parser.ReceiptSplitCalculator
 import com.pocketbuddy.android.domain.parser.ReceiptSplitMode
@@ -119,7 +118,6 @@ fun ReceiptScannerSheet(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var infoMessage by remember { mutableStateOf<String?>(null) }
     var parsedResult by remember { mutableStateOf<ReceiptParseResult?>(null) }
-    var activeSampleTag by remember { mutableStateOf<String?>(null) }
 
     // Interactive item editing & group bill-splitting state
     var editableItems by remember { mutableStateOf<List<EditableReceiptItem>>(emptyList()) }
@@ -150,7 +148,6 @@ fun ReceiptScannerSheet(
             isProcessing = true
             errorMessage = null
             infoMessage = null
-            activeSampleTag = null
             val ocrResult = ReceiptOcrService.extractLinesFromUri(context, uri)
             isProcessing = false
             ocrResult.fold(
@@ -167,8 +164,8 @@ fun ReceiptScannerSheet(
                         loadParsedReceipt(parsed)
                         if (!parsed.hasExtractedData) {
                             errorMessage = lang.tr(
-                                "Đã đọc ${lines.size} dòng nhưng chưa nhận diện được tổng tiền. Bạn có thể chọn ảnh khác hoặc thử hóa đơn mẫu.",
-                                "Read ${lines.size} lines but couldn't find a total. Try another photo or a sample receipt."
+                                "Chưa nhận diện được tổng tiền. Vui lòng chọn ảnh rõ hơn.",
+                                "Couldn't detect a total. Please try a clearer photo."
                             )
                         }
                     }
@@ -278,8 +275,8 @@ fun ReceiptScannerSheet(
             }
             .addOnFailureListener {
                 errorMessage = lang.tr(
-                    "Máy quét camera cần Google Play Services. Đã sẵn sàng nút Chọn ảnh từ thư viện hoặc thử hóa đơn mẫu bên dưới!",
-                    "Camera scanner requires Google Play Services. You can pick from Gallery or try a sample receipt below!"
+                    "Máy quét camera cần Google Play Services. Hãy dùng nút Chọn từ ảnh.",
+                    "Camera scanner requires Google Play Services. Please use Pick photo."
                 )
             }
     }
@@ -319,40 +316,13 @@ fun ReceiptScannerSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = tr("Quét hóa đơn", "Scan receipt"),
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Text(
-                                text = tr("Offline · 0đ", "On-device"),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = tr(
-                            "Đọc bill, chỉnh số lượng, chia đầu người & dịch trên máy · VI, EN, FR, IT, DE, ES",
-                            "On-device OCR, edit qty, split bills & translate · VI, EN, FR, IT, DE, ES"
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = tr("Quét hóa đơn", "Scan receipt"),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
@@ -378,7 +348,6 @@ fun ReceiptScannerSheet(
                     ScannerSourceTile(
                         icon = Icons.Rounded.DocumentScanner,
                         title = tr("Chụp hóa đơn", "Scan camera"),
-                        subtitle = tr("Tự căn chỉnh bill", "Auto-crop receipt"),
                         highlighted = true,
                         onClick = { launchDocumentScanner() },
                         modifier = Modifier.weight(1f)
@@ -386,7 +355,6 @@ fun ReceiptScannerSheet(
                     ScannerSourceTile(
                         icon = Icons.Rounded.PhotoLibrary,
                         title = tr("Chọn từ ảnh", "Pick photo"),
-                        subtitle = tr("Ảnh bill có sẵn", "From gallery"),
                         highlighted = false,
                         onClick = {
                             errorMessage = null
@@ -397,53 +365,6 @@ fun ReceiptScannerSheet(
                         },
                         modifier = Modifier.weight(1f)
                     )
-                }
-
-                // 2. One-Tap Sample Receipts Row (WinMart VND, Carrefour FR, Esselunga IT)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = tr("Hoặc xem thử hóa đơn mẫu (thử sửa SL & chia bill):", "Or preview a sample receipt (try editing & splitting):"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        SampleReceiptChip(
-                            label = "WinMart+",
-                            selected = activeSampleTag == "winmart",
-                            onClick = {
-                                errorMessage = null
-                                infoMessage = null
-                                activeSampleTag = "winmart"
-                                loadParsedReceipt(onParseOcrLines(ReceiptOcrParser.sampleWinMartVndLines))
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        SampleReceiptChip(
-                            label = "Carrefour (FR)",
-                            selected = activeSampleTag == "carrefour",
-                            onClick = {
-                                errorMessage = null
-                                infoMessage = null
-                                activeSampleTag = "carrefour"
-                                loadParsedReceipt(onParseOcrLines(ReceiptOcrParser.sampleCarrefourEurLines))
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        SampleReceiptChip(
-                            label = "Esselunga (Ý)",
-                            selected = activeSampleTag == "esselunga",
-                            onClick = {
-                                errorMessage = null
-                                infoMessage = null
-                                activeSampleTag = "esselunga"
-                                loadParsedReceipt(onParseOcrLines(ReceiptOcrParser.sampleEsselungaItLines))
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
                 }
 
                 // 3. Processing Indicator
@@ -870,14 +791,6 @@ fun ReceiptScannerSheet(
                                                     )
                                                 }
                                             }
-                                            Text(
-                                                text = tr(
-                                                    "Bỏ tích món của người khác hoặc bấm nút ÷1/÷2/÷3 trên từng món chung.",
-                                                    "Untick others' items or tap ÷1/÷2/÷3 on shared items below."
-                                                ),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
                                         }
 
                                         // Save Mode Toggle when Split is Active (My Share vs I Paid Full Bill)
@@ -1504,7 +1417,6 @@ private fun MiniStepButton(
 private fun ScannerSourceTile(
     icon: ImageVector,
     title: String,
-    subtitle: String,
     highlighted: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -1521,11 +1433,12 @@ private fun ScannerSourceTile(
             color = if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.3f) else MaterialTheme.colorScheme.outlineVariant
         )
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -1549,46 +1462,6 @@ private fun ScannerSourceTile(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
-private fun SampleReceiptChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val shape = RoundedCornerShape(12.dp)
-    Surface(
-        modifier = modifier
-            .clip(shape)
-            .clickable(onClick = onClick),
-        shape = shape,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-        )
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
