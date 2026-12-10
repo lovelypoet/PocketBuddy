@@ -10,8 +10,10 @@ import {
   SUPPORTED_CURRENCIES,
 } from '../domain/currency'
 import { localizedWalletName, SELECTABLE_WALLET_COLORS } from '../domain/seed'
-import type { Account, AccountType, AccountWithBalance } from '../domain/types'
+import type { AccountType, AccountWithBalance } from '../domain/types'
 import { usePocketBuddy } from '../state/PocketBuddyProvider'
+
+type BalanceUpdateStrategy = 'INITIAL_BALANCE' | 'ADJUSTMENT'
 
 export function WalletsPage() {
   const {
@@ -25,19 +27,20 @@ export function WalletsPage() {
     reconcileAccount,
   } = usePocketBuddy()
 
-  const [editModal, setEditModal] = useState<{ open: boolean; editing: Account | null }>({
+  const [editModal, setEditModal] = useState<{ open: boolean; editing: AccountWithBalance | null }>({
     open: false,
     editing: null,
   })
   const [name, setName] = useState('')
   const [type, setType] = useState<AccountType>('BANK')
   const [currencyCode, setCurrencyCode] = useState(baseCurrency)
-  const [initialBalanceText, setInitialBalanceText] = useState('')
+  const [balanceText, setBalanceText] = useState('')
+  const [editBalanceStrategy, setEditBalanceStrategy] = useState<BalanceUpdateStrategy>('INITIAL_BALANCE')
   const [colorHex, setColorHex] = useState(SELECTABLE_WALLET_COLORS[0])
 
   const [reconcileTarget, setReconcileTarget] = useState<AccountWithBalance | null>(null)
   const [targetBalanceText, setTargetBalanceText] = useState('')
-  const [reconcileMode, setReconcileMode] = useState<'ADJUSTMENT' | 'INITIAL_BALANCE'>('ADJUSTMENT')
+  const [reconcileMode, setReconcileMode] = useState<BalanceUpdateStrategy>('INITIAL_BALANCE')
 
   const totalNetWorth = useMemo(
     () =>
@@ -49,43 +52,90 @@ export function WalletsPage() {
     [accountsWithBalances, baseCurrency, exchangeRatesToVnd]
   )
 
-  const openEditor = (existing: Account | null) => {
+  const openEditor = (existing: AccountWithBalance | null) => {
     setEditModal({ open: true, editing: existing })
+    setEditBalanceStrategy('INITIAL_BALANCE')
     if (existing) {
-      setName(existing.name)
-      setType(existing.type)
-      setCurrencyCode(existing.currencyCode)
-      setInitialBalanceText(formatMinorForInput(existing.initialBalance, existing.currencyCode))
-      setColorHex(existing.colorHex)
+      setName(existing.account.name)
+      setType(existing.account.type)
+      setCurrencyCode(existing.account.currencyCode)
+      setBalanceText(formatMinorForInput(existing.currentBalance, existing.account.currencyCode))
+      setColorHex(existing.account.colorHex)
     } else {
       setName('')
       setType('BANK')
       setCurrencyCode(baseCurrency)
-      setInitialBalanceText('')
+      setBalanceText('')
       setColorHex(SELECTABLE_WALLET_COLORS[accountsWithBalances.length % SELECTABLE_WALLET_COLORS.length])
     }
   }
 
+  const editingTargetMinor = parseMajorInputToMinor(balanceText, currencyCode)
+  const editingDelta = editModal.editing ? editingTargetMinor - editModal.editing.currentBalance : 0
+
   const handleSaveWallet = (e: React.FormEvent) => {
     e.preventDefault()
     if (!name.trim()) return
-    const minor = parseMajorInputToMinor(initialBalanceText, currencyCode)
-    saveAccount({
-      id: editModal.editing?.id,
-      name,
-      type,
-      currencyCode,
-      initialBalance: minor,
-      colorHex,
-    })
+
+    if (!editModal.editing) {
+      saveAccount({
+        name,
+        type,
+        currencyCode,
+        initialBalance: editingTargetMinor,
+        colorHex,
+      })
+      setEditModal({ open: false, editing: null })
+      return
+    }
+
+    const existingAcc = editModal.editing.account
+    const delta = editingTargetMinor - editModal.editing.currentBalance
+
+    if (delta === 0) {
+      saveAccount({
+        id: existingAcc.id,
+        name,
+        type,
+        currencyCode,
+        initialBalance: existingAcc.initialBalance,
+        colorHex,
+      })
+    } else if (editBalanceStrategy === 'INITIAL_BALANCE') {
+      // Shift opening balance silently so currentBalance matches the recounted balance exactly
+      // without re-subtracting past expenses or adding fake income/expense transactions.
+      saveAccount({
+        id: existingAcc.id,
+        name,
+        type,
+        currencyCode,
+        initialBalance: existingAcc.initialBalance + delta,
+        colorHex,
+      })
+    } else {
+      saveAccount({
+        id: existingAcc.id,
+        name,
+        type,
+        currencyCode,
+        initialBalance: existingAcc.initialBalance,
+        colorHex,
+      })
+      reconcileAccount(existingAcc.id, editingTargetMinor, 'ADJUSTMENT')
+    }
+
     setEditModal({ open: false, editing: null })
   }
+
+  const reconcileTargetMinor = reconcileTarget
+    ? parseMajorInputToMinor(targetBalanceText, reconcileTarget.account.currencyCode)
+    : 0
+  const reconcileDelta = reconcileTarget ? reconcileTargetMinor - reconcileTarget.currentBalance : 0
 
   const handleReconcile = (e: React.FormEvent) => {
     e.preventDefault()
     if (!reconcileTarget) return
-    const targetMinor = parseMajorInputToMinor(targetBalanceText, reconcileTarget.account.currencyCode)
-    reconcileAccount(reconcileTarget.account.id, targetMinor, reconcileMode)
+    reconcileAccount(reconcileTarget.account.id, reconcileTargetMinor, reconcileMode)
     setReconcileTarget(null)
   }
 
@@ -168,6 +218,7 @@ export function WalletsPage() {
                   type="button"
                   onClick={() => {
                     setReconcileTarget(item)
+                    setReconcileMode('INITIAL_BALANCE')
                     setTargetBalanceText(formatMinorForInput(currentBalance, account.currencyCode))
                   }}
                   className="pb-interactive p-2 rounded-lg text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--forest-deep)]"
@@ -178,9 +229,9 @@ export function WalletsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => openEditor(account)}
+                  onClick={() => openEditor(item)}
                   className="pb-interactive p-2 rounded-lg text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--forest-deep)]"
-                  title={tr('Sửa ví', 'Edit wallet')}
+                  title={tr('Sửa ví & số dư hiện tại', 'Edit wallet & current balance')}
                   aria-label={tr('Sửa ví', 'Edit wallet')}
                 >
                   <Pencil size={17} />
@@ -209,7 +260,7 @@ export function WalletsPage() {
           role="dialog"
           aria-modal="true"
         >
-          <div className="pb-enter w-full sm:max-w-md bg-[var(--bg-surface)] rounded-t-3xl sm:rounded-2xl border border-[var(--border-hairline)] overflow-hidden">
+          <div className="pb-enter w-full sm:max-w-md max-h-[92dvh] flex flex-col bg-[var(--bg-surface)] rounded-t-3xl sm:rounded-2xl border border-[var(--border-hairline)] overflow-hidden">
             <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-hairline)]">
               <h2 className="pb-heading text-[var(--ink-primary)]">
                 {editModal.editing ? tr('Chỉnh sửa ví', 'Edit wallet') : tr('Thêm ví mới', 'New wallet')}
@@ -223,7 +274,7 @@ export function WalletsPage() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveWallet} className="p-5 space-y-4">
+            <form onSubmit={handleSaveWallet} className="flex-1 overflow-y-auto p-5 space-y-4">
               <div>
                 <label className="block pb-sm font-semibold text-[var(--ink-muted)] mb-1">
                   {tr('Tên ví', 'Wallet name')}
@@ -232,7 +283,7 @@ export function WalletsPage() {
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder={tr('VD: BNP Paribas, MoMo, Tiền mặt...', 'e.g. BNP Paribas, Revolut, Cash...')}
+                  placeholder={tr('Tên ví', 'Wallet name')}
                   required
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] pb-body text-[var(--ink-primary)]"
                 />
@@ -275,17 +326,53 @@ export function WalletsPage() {
 
               <div>
                 <label className="block pb-sm font-semibold text-[var(--ink-muted)] mb-1">
-                  {tr('Số dư ban đầu', 'Opening balance')} ({currencyCode})
+                  {editModal.editing
+                    ? `${tr('Số dư hiện tại', 'Current balance')} (${currencyCode})`
+                    : `${tr('Số dư ban đầu', 'Opening balance')} (${currencyCode})`}
                 </label>
                 <input
                   type="text"
                   inputMode="decimal"
-                  value={initialBalanceText}
-                  onChange={(e) => setInitialBalanceText(e.target.value)}
+                  value={balanceText}
+                  onChange={(e) => setBalanceText(e.target.value)}
                   placeholder="0"
                   className="tnum w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] pb-body font-bold text-[var(--ink-primary)]"
                 />
               </div>
+
+              {editModal.editing && editingDelta !== 0 && (
+                <div className="p-3.5 rounded-xl bg-[var(--accent-soft)]/55 border border-[var(--forest-deep)]/20 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-bold text-[var(--forest-deep)]">
+                    <span>{tr('Cập nhật số dư hiện tại', 'Updating current balance')}</span>
+                    <span className="tnum">
+                      {editingDelta > 0 ? '+' : ''}
+                      {formatMoney(editingDelta, currencyCode)}
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="flex items-center gap-2 text-xs font-semibold text-[var(--ink-primary)] cursor-pointer">
+                      <input
+                        type="radio"
+                        name="editBalanceStrategy"
+                        checked={editBalanceStrategy === 'INITIAL_BALANCE'}
+                        onChange={() => setEditBalanceStrategy('INITIAL_BALANCE')}
+                        className="accent-[var(--forest-deep)]"
+                      />
+                      <span>{tr('Chốt thẳng số dư', 'Update balance directly')}</span>
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-[var(--ink-primary)] cursor-pointer">
+                      <input
+                        type="radio"
+                        name="editBalanceStrategy"
+                        checked={editBalanceStrategy === 'ADJUSTMENT'}
+                        onChange={() => setEditBalanceStrategy('ADJUSTMENT')}
+                        className="accent-[var(--forest-deep)]"
+                      />
+                      <span>{tr('Ghi nhận chênh lệch vào Thu/Chi', 'Record difference in Income/Expense')}</span>
+                    </label>
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label className="block pb-sm font-semibold text-[var(--ink-muted)] mb-1.5">
@@ -337,7 +424,7 @@ export function WalletsPage() {
           <div className="pb-enter w-full sm:max-w-md bg-[var(--bg-surface)] rounded-t-3xl sm:rounded-2xl border border-[var(--border-hairline)] overflow-hidden">
             <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-hairline)]">
               <h2 className="pb-heading text-[var(--ink-primary)]">
-                {tr('Đối soát số dư ví', 'Reconcile wallet')}
+                {tr('Cập nhật & Đối soát số dư', 'Update & Reconcile balance')}
               </h2>
               <button
                 type="button"
@@ -348,12 +435,12 @@ export function WalletsPage() {
               </button>
             </div>
             <form onSubmit={handleReconcile} className="p-5 space-y-4">
-              <p className="pb-sm text-[var(--ink-muted)]">
-                {tr(
-                  `Số dư hiện tại trên sổ: ${formatMoney(reconcileTarget.currentBalance, reconcileTarget.account.currencyCode)}`,
-                  `Current recorded balance: ${formatMoney(reconcileTarget.currentBalance, reconcileTarget.account.currencyCode)}`
-                )}
-              </p>
+              <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] pb-sm">
+                <span className="text-[var(--ink-muted)]">{tr('Số dư đang ghi trên sổ', 'Current recorded balance')}</span>
+                <span className="tnum font-bold text-[var(--ink-primary)]">
+                  {formatMoney(reconcileTarget.currentBalance, reconcileTarget.account.currencyCode)}
+                </span>
+              </div>
               <div>
                 <label className="block pb-sm font-semibold text-[var(--ink-muted)] mb-1">
                   {tr('Số dư thực tế hiện có', 'Actual current balance')} ({reconcileTarget.account.currencyCode})
@@ -366,28 +453,34 @@ export function WalletsPage() {
                   required
                   className="tnum w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] pb-body font-bold text-[var(--ink-primary)]"
                 />
+                {reconcileDelta !== 0 && (
+                  <p className="mt-1.5 text-xs font-semibold text-[var(--forest-deep)] tnum">
+                    {tr('Chênh lệch:', 'Difference:')} {reconcileDelta > 0 ? '+' : ''}
+                    {formatMoney(reconcileDelta, reconcileTarget.account.currencyCode)}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2">
-                <label className="flex items-start gap-2.5 pb-sm text-[var(--ink-primary)] cursor-pointer">
-                  <input
-                    type="radio"
-                    name="reconcileMode"
-                    checked={reconcileMode === 'ADJUSTMENT'}
-                    onChange={() => setReconcileMode('ADJUSTMENT')}
-                    className="mt-1 accent-[var(--forest-deep)]"
-                  />
-                  <span>{tr('Tạo giao dịch điều chỉnh chênh lệch', 'Create an adjustment transaction')}</span>
-                </label>
-                <label className="flex items-start gap-2.5 pb-sm text-[var(--ink-primary)] cursor-pointer">
+                <label className="flex items-center gap-2.5 pb-sm font-semibold text-[var(--ink-primary)] cursor-pointer">
                   <input
                     type="radio"
                     name="reconcileMode"
                     checked={reconcileMode === 'INITIAL_BALANCE'}
                     onChange={() => setReconcileMode('INITIAL_BALANCE')}
-                    className="mt-1 accent-[var(--forest-deep)]"
+                    className="accent-[var(--forest-deep)]"
                   />
-                  <span>{tr('Chỉnh thẳng số dư ban đầu của ví', 'Adjust wallet opening balance directly')}</span>
+                  <span>{tr('Cập nhật thẳng số dư hiện tại', 'Update current balance directly')}</span>
+                </label>
+                <label className="flex items-center gap-2.5 pb-sm text-[var(--ink-primary)] cursor-pointer">
+                  <input
+                    type="radio"
+                    name="reconcileMode"
+                    checked={reconcileMode === 'ADJUSTMENT'}
+                    onChange={() => setReconcileMode('ADJUSTMENT')}
+                    className="accent-[var(--forest-deep)]"
+                  />
+                  <span>{tr('Tạo giao dịch điều chỉnh chênh lệch', 'Create an adjustment transaction')}</span>
                 </label>
               </div>
 
@@ -403,7 +496,7 @@ export function WalletsPage() {
                   type="submit"
                   className="pb-interactive flex-1 py-2.5 rounded-xl bg-[var(--forest-deep)] text-white pb-body font-semibold hover:bg-[var(--forest-mid)]"
                 >
-                  {tr('Xác nhận đối soát', 'Apply reconciliation')}
+                  {tr('Cập nhật số dư', 'Update balance')}
                 </button>
               </div>
             </form>

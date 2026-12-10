@@ -314,7 +314,7 @@ export function TodayPage({
                     handleSaveQuick()
                   }
                 }}
-                placeholder={tr('Phở 55k, Tiền nhà 405eu, 13eu + 4.9eu...', 'Coffee 4.50€, Lunch 12$, Rent 405eu...')}
+                placeholder={tr('Nhập nhanh giao dịch...', 'Quick add transaction...')}
                 className="w-full pl-10 pr-10 py-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] pb-body text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]/75 focus:outline-none focus:border-[var(--accent)]"
               />
               {quickInput && (
@@ -333,7 +333,7 @@ export function TodayPage({
               type="button"
               onClick={onOpenReceiptScan}
               className="pb-interactive inline-flex items-center gap-2 px-3 py-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] pb-sm font-semibold text-[var(--forest-deep)] hover:bg-[var(--bg-subtle)] shrink-0"
-              title={tr('Quét hóa đơn đa ngôn ngữ (AI)', 'Scan multilingual receipt (AI)')}
+              title={tr('Quét hóa đơn', 'Scan receipt')}
               aria-label={tr('Quét hóa đơn', 'Scan receipt')}
             >
               <Camera size={18} />
@@ -371,7 +371,7 @@ export function TodayPage({
                     </span>
                   ) : (
                     <span className="pb-sm text-[var(--ink-muted)]">
-                      {tr('Thêm số tiền để lưu (VD: 55k, 12eu)', 'Add an amount to save (e.g. 55k, 12eu)')}
+                      {tr('Nhập thêm số tiền để lưu', 'Add an amount to save')}
                     </span>
                   )}
                 </div>

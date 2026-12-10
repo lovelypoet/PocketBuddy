@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react'
 import {
   Camera,
-  CheckCircle2,
+  Check,
   ImagePlus,
   Languages,
   Loader2,
+  Minus,
   Plus,
-  ShieldCheck,
+  Trash2,
   TriangleAlert,
+  Users,
   X,
 } from 'lucide-react'
 import {
@@ -17,13 +19,22 @@ import {
 } from '../domain/currency'
 import {
   parseReceiptOcrLines,
-  SAMPLE_CARREFOUR_EUR,
-  SAMPLE_ESSELUNGA_IT,
-  SAMPLE_WINMART_VND,
   translateItemsWithOfflineGlossary,
   type OcrTextLine,
   type ReceiptParseResult,
 } from '../domain/receiptParser'
+import {
+  buildSplitTransactionItems,
+  calculateReceiptSplit,
+  clampGroup,
+  clampQuantity,
+  fromParsedReceiptItems,
+  itemLineTotalMinor,
+  itemMyShareMinor,
+  type EditableReceiptItem,
+  type ReceiptSplitMode,
+  type ReceiptSplitSaveMode,
+} from '../domain/receiptSplit'
 import { localizedCategoryName, localizedWalletName } from '../domain/seed'
 import { usePocketBuddy } from '../state/PocketBuddyProvider'
 
@@ -66,7 +77,6 @@ async function prepareImageForOcr(file: File): Promise<{ ocrDataUrl: string; pre
     pCtx.drawImage(img, 0, 0, w, h)
     const previewUrl = previewCanvas.toDataURL('image/jpeg', 0.85)
 
-    // Enhanced grayscale + contrast copy for cleaner thermal receipt OCR in Tesseract WASM
     const ocrCanvas = document.createElement('canvas')
     ocrCanvas.width = w
     ocrCanvas.height = h
@@ -159,6 +169,7 @@ export function ReceiptScanModal({
 
   const cameraRef = useRef<HTMLInputElement | null>(null)
   const galleryRef = useRef<HTMLInputElement | null>(null)
+  const customItemSeq = useRef(100)
 
   const [langPack, setLangPack] = useState<OcrLangPack>(baseCurrency === 'EUR' ? 'eu_it_fr' : 'vi')
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
@@ -167,12 +178,21 @@ export function ReceiptScanModal({
   const [scanStage, setScanStage] = useState('')
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [infoMsg, setInfoMsg] = useState<string | null>(null)
-  const [activeSample, setActiveSample] = useState<string | null>(null)
   const [result, setResult] = useState<ReceiptParseResult | null>(null)
   const [selectedAccountId, setSelectedAccountId] = useState<string>('')
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('')
   const [noteOverride, setNoteOverride] = useState('')
-  const [amountInput, setAmountInput] = useState('')
+  const [manualBillInput, setManualBillInput] = useState('')
+
+  // Editable items & group bill-splitting state
+  const [editableItems, setEditableItems] = useState<EditableReceiptItem[]>([])
+  const [initialItemsSumMinor, setInitialItemsSumMinor] = useState(0)
+  const [splitMode, setSplitMode] = useState<ReceiptSplitMode>('EVEN')
+  const [groupSize, setGroupSize] = useState(1)
+  const [saveMode, setSaveMode] = useState<ReceiptSplitSaveMode>('MY_SHARE_ONLY')
+  const [showAddItem, setShowAddItem] = useState(false)
+  const [newItemName, setNewItemName] = useState('')
+  const [newItemPrice, setNewItemPrice] = useState('')
 
   if (!open) return null
 
@@ -180,15 +200,24 @@ export function ReceiptScanModal({
 
   const applyParsedResult = (parsed: ReceiptParseResult) => {
     setResult(parsed)
+    const unpacked = fromParsedReceiptItems(parsed.items)
+    setEditableItems(unpacked)
+    setInitialItemsSumMinor(unpacked.reduce((s, it) => s + itemLineTotalMinor(it), 0))
+    setSplitMode('EVEN')
+    setGroupSize(1)
+    setSaveMode('MY_SHARE_ONLY')
+    setShowAddItem(false)
+    setNewItemName('')
+    setNewItemPrice('')
     setNoteOverride(parsed.merchantName || '')
     setSelectedAccountId(parsed.suggestedAccountId ?? accounts[0]?.id ?? '')
     setSelectedCategoryId(parsed.suggestedCategoryId ?? expenseCategories[0]?.id ?? '')
     if (parsed.totalAmountMinor !== null && parsed.totalAmountMinor > 0) {
       const spec = getCurrencySpec(parsed.currencyCode)
       const major = parsed.totalAmountMinor / spec.minorFactor
-      setAmountInput(spec.minorFactor > 1 ? major.toFixed(2) : String(Math.round(major)))
+      setManualBillInput(spec.minorFactor > 1 ? major.toFixed(2) : String(Math.round(major)))
     } else {
-      setAmountInput('')
+      setManualBillInput('')
     }
   }
 
@@ -200,7 +229,7 @@ export function ReceiptScanModal({
     setErrorMsg(null)
     setInfoMsg(null)
     setResult(null)
-    setActiveSample(null)
+    setEditableItems([])
     setIsScanning(true)
     setScanProgress(5)
     setScanStage(tr('Đang xử lý ảnh trên thiết bị...', 'Preparing image on-device...'))
@@ -239,8 +268,8 @@ export function ReceiptScanModal({
       if (!parsed.totalAmountMinor) {
         setErrorMsg(
           tr(
-            `Đã đọc ${lines.length} dòng nhưng chưa rõ tổng tiền. Bạn có thể tự nhập số tiền ngay bên dưới hoặc đổi gói ngôn ngữ rồi quét lại.`,
-            `Read ${lines.length} lines but couldn't detect the total. You can type the total below or switch language pack.`
+            `Đã đọc ${lines.length} dòng nhưng chưa rõ tổng tiền. Bạn có thể tự nhập tổng bill ngay bên dưới hoặc đổi gói ngôn ngữ rồi quét lại.`,
+            `Read ${lines.length} lines but couldn't detect the total. Enter the total below or switch language pack.`
           )
         )
       }
@@ -255,30 +284,27 @@ export function ReceiptScanModal({
     }
   }
 
-  const handleSampleClick = (tag: 'winmart' | 'carrefour' | 'esselunga') => {
-    setErrorMsg(null)
-    setInfoMsg(null)
-    setPreviewUrl(null)
-    setActiveSample(tag)
-    const sampleLines =
-      tag === 'winmart'
-        ? SAMPLE_WINMART_VND
-        : tag === 'carrefour'
-          ? SAMPLE_CARREFOUR_EUR
-          : SAMPLE_ESSELUNGA_IT
-    const parsed = parseReceiptOcrLines(sampleLines, categories, accounts, baseCurrency)
-    applyParsedResult(parsed)
-  }
-
   const handleTranslateOfflineGlossary = () => {
-    if (!result || result.items.length === 0) return
-    const { items: translated, translatedCount } = translateItemsWithOfflineGlossary(result.items, language)
-    setResult({ ...result, items: translated })
+    if (!result || editableItems.length === 0) return
+    const asParsed = editableItems.map((it) => ({
+      name: it.name,
+      originalName: it.originalName,
+      unitPriceMinor: it.unitPriceMinor,
+      quantity: it.quantity,
+    }))
+    const { items: translated, translatedCount } = translateItemsWithOfflineGlossary(asParsed, language)
+    setEditableItems((prev) =>
+      prev.map((old, idx) => ({
+        ...old,
+        name: translated[idx]?.name ?? old.name,
+        originalName: translated[idx]?.originalName ?? old.originalName,
+      }))
+    )
     setInfoMsg(
       translatedCount > 0
         ? tr(
-            `Đã dịch nhanh offline ${translatedCount}/${result.items.length} món siêu thị phổ biến (0đ, 100% trên máy)!`,
-            `Translated ${translatedCount}/${result.items.length} common grocery items offline (100% on-device)!`
+            `Đã dịch nhanh offline ${translatedCount}/${editableItems.length} món siêu thị phổ biến (0đ, 100% trên máy)!`,
+            `Translated ${translatedCount}/${editableItems.length} common grocery items offline (100% on-device)!`
           )
         : tr(
             'Các món này chưa có trong từ điển siêu thị nhanh hoặc đã ở ngôn ngữ hiện tại.',
@@ -287,30 +313,78 @@ export function ReceiptScanModal({
     )
   }
 
-  const parseEditedMinor = (): number | null => {
+  const handleAddCustomItem = () => {
+    if (!result) return
+    const cleanName = newItemName.trim()
+    const cleanedPrice = newItemPrice.replace(/\s+/g, '').replace(',', '.')
+    const num = Number(cleanedPrice)
+    if (!cleanName || !Number.isFinite(num) || num <= 0) return
+    const spec = getCurrencySpec(result.currencyCode)
+    const unitMinor = Math.round(num * spec.minorFactor)
+    if (unitMinor <= 0) return
+    setEditableItems((prev) => [
+      ...prev,
+      {
+        id: `custom_${customItemSeq.current++}`,
+        name: cleanName,
+        unitPriceMinor: unitMinor,
+        quantity: 1,
+        included: true,
+        sharedBy: 1,
+      },
+    ])
+    setNewItemName('')
+    setNewItemPrice('')
+    setShowAddItem(false)
+  }
+
+  // Compute manual fallback total only when there are 0 items
+  const manualTotalMinor = (() => {
     if (!result) return null
-    const cleaned = amountInput.replace(/\s+/g, '').replace(',', '.')
+    const cleaned = manualBillInput.replace(/\s+/g, '').replace(',', '.')
     const num = Number(cleaned)
     if (!Number.isFinite(num) || num <= 0) return result.totalAmountMinor
     const spec = getCurrencySpec(result.currencyCode)
     return Math.round(num * spec.minorFactor)
-  }
+  })()
+
+  const summary = result
+    ? calculateReceiptSplit({
+        items: editableItems,
+        baseBillTotalMinor: editableItems.length === 0 ? manualTotalMinor : result.totalAmountMinor,
+        initialItemsSumMinor,
+        mode: splitMode,
+        groupSize,
+        saveMode,
+        currencyCode: result.currencyCode,
+        language,
+      })
+    : null
 
   const handleSave = () => {
-    if (!result) return
-    const finalTotalMinor = parseEditedMinor()
-    if (!finalTotalMinor || finalTotalMinor <= 0) return
+    if (!result || !summary || summary.finalSaveAmountMinor <= 0) return
     const targetAcc = accounts.find((a) => a.id === selectedAccountId) ?? accounts[0]
     if (!targetAcc) return
 
     const sameCurrency = result.currencyCode.toUpperCase() === targetAcc.currencyCode.toUpperCase()
     const amountInWallet = sameCurrency
-      ? finalTotalMinor
-      : convertMinorAmount(finalTotalMinor, result.currencyCode, targetAcc.currencyCode, exchangeRatesToVnd)
+      ? summary.finalSaveAmountMinor
+      : convertMinorAmount(summary.finalSaveAmountMinor, result.currencyCode, targetAcc.currencyCode, exchangeRatesToVnd)
 
     const parsedMillis = result.transactionDate
       ? Date.parse(`${result.transactionDate}T12:00:00`) || Date.now()
       : Date.now()
+
+    const baseNote = noteOverride.trim() || result.merchantName || tr('Hóa đơn đã quét', 'Scanned receipt')
+    const finalNote = summary.generatedNote ? `${baseNote} · ${summary.generatedNote}` : baseNote
+
+    const splitItems = buildSplitTransactionItems({
+      items: editableItems,
+      summary,
+      mode: splitMode,
+      saveMode,
+      groupSize,
+    })
 
     saveTransaction({
       type: 'EXPENSE',
@@ -319,24 +393,24 @@ export function ReceiptScanModal({
       accountId: targetAcc.id,
       categoryId: selectedCategoryId || null,
       merchantName: result.merchantName,
-      note: noteOverride.trim() || result.merchantName || tr('Hóa đơn đã quét', 'Scanned receipt'),
+      note: finalNote,
       transactionTimeMillis: parsedMillis,
       source: 'OCR',
-      items: result.items.map((it) => {
-        const unitInWallet = sameCurrency
-          ? it.unitPriceMinor
-          : convertMinorAmount(it.unitPriceMinor, result.currencyCode, targetAcc.currencyCode, exchangeRatesToVnd)
+      items: splitItems.map((it) => {
+        const amtInWallet = sameCurrency
+          ? it.amountMinor
+          : convertMinorAmount(it.amountMinor, result.currencyCode, targetAcc.currencyCode, exchangeRatesToVnd)
         return {
-          itemName: it.originalName && it.originalName !== it.name ? `${it.name} (${it.originalName})` : it.name,
-          quantity: it.quantity,
-          unitPrice: unitInWallet,
-          lineTotal: unitInWallet,
+          itemName: it.name,
+          quantity: 1,
+          unitPrice: amtInWallet,
+          lineTotal: amtInWallet,
         }
       }),
     })
     setResult(null)
+    setEditableItems([])
     setPreviewUrl(null)
-    setActiveSample(null)
     onClose()
   }
 
@@ -350,7 +424,19 @@ export function ReceiptScanModal({
       : result.detectedLanguage.toUpperCase()
     : null
 
-  const editedMinor = parseEditedMinor()
+  const saveCtaLabel = (() => {
+    if (!result || !summary || summary.finalSaveAmountMinor <= 0) {
+      return tr('Lưu giao dịch hóa đơn', 'Save receipt transaction')
+    }
+    const amt = formatMoney(summary.finalSaveAmountMinor, result.currencyCode)
+    if (summary.isSplitActive && saveMode === 'MY_SHARE_ONLY') {
+      return tr(`Lưu phần tôi · ${amt}`, `Save my share · ${amt}`)
+    }
+    if (summary.isSplitActive && saveMode === 'I_PAID_FULL_BILL') {
+      return tr(`Lưu trả hộ cả bill · ${amt}`, `Save full bill · ${amt}`)
+    }
+    return tr(`Lưu giao dịch · ${amt}`, `Save transaction · ${amt}`)
+  })()
 
   return (
     <div
@@ -361,23 +447,9 @@ export function ReceiptScanModal({
     >
       <div className="pb-enter w-full sm:max-w-xl max-h-[92dvh] flex flex-col bg-[var(--bg-surface)] rounded-t-3xl sm:rounded-2xl overflow-hidden border border-[var(--border-hairline)]">
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-hairline)]">
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 id="receipt-scan-title" className="pb-heading text-[var(--ink-primary)]">
-                {tr('Quét hóa đơn', 'Scan receipt')}
-              </h2>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--forest-deep)] text-xs font-bold">
-                <ShieldCheck size={12} />
-                {tr('Trên máy · 0đ', 'On-device · Free')}
-              </span>
-            </div>
-            <p className="pb-sm text-[var(--ink-muted)] mt-0.5">
-              {tr(
-                'Đọc bill trực tiếp trên trình duyệt (Việt, Ý, Pháp, Đức, Anh) · Ảnh không gửi lên server',
-                '100% browser-side OCR (VI, IT, FR, DE, EN) · Receipt photos never leave your device'
-              )}
-            </p>
-          </div>
+          <h2 id="receipt-scan-title" className="pb-heading text-[var(--ink-primary)]">
+            {tr('Quét & Chia hóa đơn', 'Scan & Split receipt')}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -457,36 +529,6 @@ export function ReceiptScanModal({
             </button>
           </div>
 
-          {/* One-Tap Multilingual Sample Receipts */}
-          <div>
-            <div className="pb-sm text-[var(--ink-muted)] mb-1.5">
-              {tr('Hoặc thử nhanh hóa đơn mẫu:', 'Or preview a multilingual sample receipt:')}
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  { id: 'winmart', label: 'WinMart+ (VND)' },
-                  { id: 'carrefour', label: 'Carrefour (FR)' },
-                  { id: 'esselunga', label: 'Esselunga (Ý)' },
-                ] as const
-              ).map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  disabled={isScanning}
-                  onClick={() => handleSampleClick(s.id)}
-                  className={`pb-interactive py-2 px-2 rounded-xl border text-xs font-semibold truncate ${
-                    activeSample === s.id
-                      ? 'bg-[var(--accent-soft)] border-[var(--forest-deep)] text-[var(--forest-deep)]'
-                      : 'bg-[var(--bg-canvas)] border-[var(--border-hairline)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
-                  }`}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
           {previewUrl && (
             <div className="rounded-xl overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-canvas)] max-h-44 flex justify-center">
               <img
@@ -524,26 +566,53 @@ export function ReceiptScanModal({
             </div>
           )}
 
-          {result && (
+          {result && summary && (
             <div className="space-y-4">
-              {/* Extracted Total & Merchant */}
-              <div className="p-4 rounded-xl bg-[var(--forest-deep)] text-white">
+              {/* Extracted Total & Split Breakdown Hero */}
+              <div className="p-4 rounded-xl bg-[var(--forest-deep)] text-white space-y-2.5">
                 <div className="flex items-center justify-between gap-2 pb-sm text-white/75">
                   <span>
                     {langDisplay ? tr(`Nhận diện: ${langDisplay}`, `Detected: ${langDisplay}`) : result.currencyCode}
                   </span>
                   {result.transactionDate && <span className="tnum">{result.transactionDate}</span>}
                 </div>
-                <div className="pb-display-amount mt-1">
-                  {editedMinor
-                    ? formatMoney(editedMinor, result.currencyCode)
-                    : tr('Chưa rõ tổng tiền', 'Total not found')}
+                <div className="flex items-baseline justify-between gap-3">
+                  <div>
+                    <div className="text-xs text-white/70">
+                      {summary.isSplitActive ? tr('Tổng cả hóa đơn', 'Full receipt total') : tr('Tổng hóa đơn', 'Receipt total')}
+                    </div>
+                    <div className="pb-display-amount">
+                      {summary.billTotalMinor > 0
+                        ? formatMoney(summary.billTotalMinor, result.currencyCode)
+                        : tr('Chưa rõ tổng tiền', 'Total not found')}
+                    </div>
+                  </div>
+                  {result.merchantName && (
+                    <div className="pb-sm font-semibold text-white/90 text-right truncate max-w-[50%]">
+                      {result.merchantName}
+                    </div>
+                  )}
                 </div>
-                {result.merchantName && (
-                  <div className="pb-body font-semibold text-white/90 mt-1">{result.merchantName}</div>
+
+                {summary.isSplitActive && (
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/15">
+                    <div className="px-3 py-2 rounded-lg bg-white/12">
+                      <div className="text-xs text-white/75">{tr('Phần của tôi', 'My share')}</div>
+                      <div className="text-base font-extrabold tnum text-white">
+                        {formatMoney(summary.myShareMinor, result.currencyCode)}
+                      </div>
+                    </div>
+                    <div className="px-3 py-2 rounded-lg bg-amber-400/20">
+                      <div className="text-xs text-amber-100">{tr('Nhóm nợ / Khác', "Others' share")}</div>
+                      <div className="text-base font-extrabold tnum text-amber-100">
+                        {formatMoney(summary.othersOweMinor, result.currencyCode)}
+                      </div>
+                    </div>
+                  </div>
                 )}
+
                 {result.totalMethod === 'SMART_MAX_AMOUNT' && (
-                  <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-400/20 text-amber-100 text-xs font-medium">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-400/20 text-amber-100 text-xs font-medium">
                     <TriangleAlert size={13} />
                     {tr(
                       'Ước tính từ số lớn nhất hợp lệ (đã lọc tiền khách đưa/tiền thừa) — hãy kiểm tra lại',
@@ -553,22 +622,177 @@ export function ReceiptScanModal({
                 )}
               </div>
 
-              {/* Editable Amount, Merchant, Wallet & Category */}
-              <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block pb-sm font-semibold text-[var(--ink-muted)] mb-1">
-                      {tr(`Tổng tiền (${result.currencyCode})`, `Total (${result.currencyCode})`)}
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={amountInput}
-                      onChange={(e) => setAmountInput(e.target.value)}
-                      placeholder="0"
-                      className="w-full px-3.5 py-2 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] pb-body font-bold tnum text-[var(--ink-primary)]"
-                    />
+              {/* Group Bill Splitting Control Panel */}
+              {summary.billTotalMinor > 0 && (
+                <div className="p-3.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1.5 pb-sm font-bold text-[var(--ink-primary)]">
+                      <Users size={15} className="text-[var(--forest-deep)]" />
+                      {tr('Chia bill nhóm', 'Split bill')}
+                    </div>
+                    <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg-subtle)]">
+                      <button
+                        type="button"
+                        onClick={() => setSplitMode('EVEN')}
+                        className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
+                          splitMode === 'EVEN'
+                            ? 'bg-[var(--forest-deep)] text-white'
+                            : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                        }`}
+                      >
+                        {tr('Chia đều', 'Split even')}
+                      </button>
+                      {editableItems.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSplitMode('ITEMIZED')
+                            if (groupSize < 2) setGroupSize(2)
+                          }}
+                          className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
+                            splitMode === 'ITEMIZED'
+                              ? 'bg-[var(--forest-deep)] text-white'
+                              : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                          }`}
+                        >
+                          {tr('Từng món', 'By item')}
+                        </button>
+                      )}
+                    </div>
                   </div>
+
+                  {splitMode === 'EVEN' ? (
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5">
+                        {[1, 2, 3, 4].map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => setGroupSize(n)}
+                            className={`px-2.5 py-1 rounded-lg border text-xs font-bold transition-colors ${
+                              groupSize === n
+                                ? 'bg-[var(--accent-soft)] border-[var(--forest-deep)] text-[var(--forest-deep)]'
+                                : 'bg-[var(--bg-surface)] border-[var(--border-hairline)] text-[var(--ink-primary)]'
+                            }`}
+                          >
+                            {n === 1 ? tr('1 mình', 'Solo') : `${n}p`}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={groupSize <= 1}
+                          onClick={() => setGroupSize((g) => clampGroup(g - 1))}
+                          className="w-7 h-7 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] inline-flex items-center justify-center text-[var(--forest-deep)] disabled:opacity-40"
+                          aria-label={tr('Giảm số người', 'Decrease people')}
+                        >
+                          <Minus size={14} />
+                        </button>
+                        <span className="min-w-6 text-center text-sm font-extrabold tnum text-[var(--forest-deep)]">
+                          {groupSize}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={groupSize >= 20}
+                          onClick={() => setGroupSize((g) => clampGroup(g + 1))}
+                          className="w-7 h-7 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] inline-flex items-center justify-center text-[var(--forest-deep)] disabled:opacity-40"
+                          aria-label={tr('Tăng số người', 'Increase people')}
+                        >
+                          <Plus size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-xs text-[var(--ink-muted)]">{tr('Đặt nhanh:', 'Quick set:')}</span>
+                      <div className="flex items-center gap-1.5">
+                        {[1, 2, 3].map((div) => (
+                          <button
+                            key={div}
+                            type="button"
+                            onClick={() => {
+                              if (div > 1) setGroupSize(div)
+                              setEditableItems((prev) =>
+                                prev.map((it) => ({ ...it, included: true, sharedBy: div }))
+                              )
+                            }}
+                            className="px-2.5 py-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--accent-soft)]"
+                          >
+                            {div === 1 ? tr('Tất cả ÷1', 'All ÷1') : tr(`Chia ${div}`, `All ÷${div}`)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {summary.isSplitActive && (
+                    <div className="pt-2.5 border-t border-[var(--border-hairline)] space-y-2">
+                      <div className="text-xs font-semibold text-[var(--ink-muted)]">
+                        {tr('Ghi số tiền nào vào ví:', 'Amount to record in wallet:')}
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSaveMode('MY_SHARE_ONLY')}
+                          className={`text-left px-3 py-2 rounded-xl border transition-colors ${
+                            saveMode === 'MY_SHARE_ONLY'
+                              ? 'bg-[var(--accent-soft)] border-[var(--forest-deep)]'
+                              : 'bg-[var(--bg-surface)] border-[var(--border-hairline)]'
+                          }`}
+                        >
+                          <div className="text-xs font-semibold text-[var(--forest-deep)]">
+                            {tr('Phần của tôi', 'My share only')}
+                          </div>
+                          <div className="text-sm font-extrabold tnum text-[var(--ink-primary)]">
+                            {formatMoney(summary.myShareMinor, result.currencyCode)}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSaveMode('I_PAID_FULL_BILL')}
+                          className={`text-left px-3 py-2 rounded-xl border transition-colors ${
+                            saveMode === 'I_PAID_FULL_BILL'
+                              ? 'bg-[var(--accent-soft)] border-[var(--forest-deep)]'
+                              : 'bg-[var(--bg-surface)] border-[var(--border-hairline)]'
+                          }`}
+                        >
+                          <div className="text-xs font-semibold text-[var(--forest-deep)]">
+                            {tr('Tôi trả hộ cả bill', 'I paid full bill')}
+                          </div>
+                          <div className="text-sm font-extrabold tnum text-[var(--ink-primary)]">
+                            {formatMoney(summary.billTotalMinor, result.currencyCode)}
+                          </div>
+                        </button>
+                      </div>
+                      {summary.generatedNote && (
+                        <p className="text-xs font-medium text-[var(--forest-deep)]">
+                          {tr(`Ghi chú tự động: ${summary.generatedNote}`, `Auto note: ${summary.generatedNote}`)}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Editable Merchant, Manual Bill Total (when 0 items), Wallet & Category */}
+              <div className="space-y-3">
+                <div className={editableItems.length === 0 ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : ''}>
+                  {editableItems.length === 0 && (
+                    <div>
+                      <label className="block pb-sm font-semibold text-[var(--ink-muted)] mb-1">
+                        {tr(`Tổng bill (${result.currencyCode})`, `Bill total (${result.currencyCode})`)}
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={manualBillInput}
+                        onChange={(e) => setManualBillInput(e.target.value)}
+                        placeholder="0"
+                        className="w-full px-3.5 py-2 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] pb-body font-bold tnum text-[var(--ink-primary)]"
+                      />
+                    </div>
+                  )}
                   <div>
                     <label className="block pb-sm font-semibold text-[var(--ink-muted)] mb-1">
                       {tr('Tên cửa hàng / Ghi chú', 'Merchant / Note')}
@@ -631,43 +855,216 @@ export function ReceiptScanModal({
                 </div>
               </div>
 
-              {/* Line Items + 1-Tap Offline Glossary Translate */}
-              {result.items.length > 0 && (
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <div className="pb-sm font-bold text-[var(--ink-primary)] flex items-center gap-1.5">
-                      <span>{tr(`Chi tiết món hàng (${result.items.length})`, `Line items (${result.items.length})`)}</span>
-                      {result.totalAmountMinor !== null &&
-                        result.items.reduce((s, i) => s + i.unitPriceMinor, 0) === result.totalAmountMinor && (
-                          <CheckCircle2 size={14} className="text-[var(--accent)]" />
-                        )}
-                    </div>
+              {/* Editable Line Items + Quantity Controls + Per-Item Split + Offline Glossary Translate */}
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+                  <div className="pb-sm font-bold text-[var(--ink-primary)]">
+                    {tr(`Danh sách món (${editableItems.length})`, `Items (${editableItems.length})`)}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {editableItems.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleTranslateOfflineGlossary}
+                        className="pb-interactive inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--forest-deep)] text-xs font-semibold"
+                      >
+                        <Languages size={13} />
+                        {tr('Dịch nhanh', 'Translate')}
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={handleTranslateOfflineGlossary}
-                      className="pb-interactive inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--forest-deep)] text-xs font-semibold"
+                      onClick={() => setShowAddItem((v) => !v)}
+                      className="pb-interactive inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-primary)] text-xs font-semibold"
                     >
-                      <Languages size={13} />
-                      {tr('Dịch nhanh món hàng', 'Quick translate')}
+                      <Plus size={13} />
+                      {tr('Thêm món', 'Add item')}
                     </button>
                   </div>
-                  <div className="rounded-xl border border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)] overflow-hidden">
-                    {result.items.map((item, idx) => (
-                      <div key={`${item.name}-${idx}`} className="px-3.5 py-2.5 flex items-baseline justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <div className="pb-sm font-semibold text-[var(--ink-primary)]">{item.name}</div>
-                          {item.originalName && item.originalName !== item.name && (
-                            <div className="text-xs text-[var(--ink-muted)] truncate">{item.originalName}</div>
-                          )}
-                        </div>
-                        <span className="tnum pb-sm font-bold text-[var(--ink-primary)] shrink-0">
-                          {formatMoney(item.unitPriceMinor, result.currencyCode)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
                 </div>
-              )}
+
+                {showAddItem && (
+                  <div className="mb-2.5 flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={newItemName}
+                      onChange={(e) => setNewItemName(e.target.value)}
+                      placeholder={tr('Tên món...', 'Item name...')}
+                      className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm"
+                    />
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={newItemPrice}
+                      onChange={(e) => setNewItemPrice(e.target.value)}
+                      placeholder={result.currencyCode}
+                      className="w-24 px-3 py-2 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm tnum"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomItem}
+                      className="p-2 rounded-xl bg-[var(--forest-deep)] text-white shrink-0"
+                      aria-label={tr('Xác nhận thêm món', 'Confirm add item')}
+                    >
+                      <Check size={16} />
+                    </button>
+                  </div>
+                )}
+
+                {editableItems.length > 0 && (
+                  <div className="space-y-2">
+                    {editableItems.map((item) => {
+                      const isItemized = splitMode === 'ITEMIZED'
+                      const lineTotal = itemLineTotalMinor(item)
+                      const myShare = itemMyShareMinor(item)
+                      const maxCycle = Math.min(10, Math.max(4, groupSize))
+                      return (
+                        <div
+                          key={item.id}
+                          className={`p-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] space-y-2 transition-opacity ${
+                            isItemized && !item.included ? 'opacity-50' : 'opacity-100'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2.5">
+                            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                              {isItemized && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditableItems((prev) =>
+                                      prev.map((it) =>
+                                        it.id === item.id ? { ...it, included: !it.included } : it
+                                      )
+                                    )
+                                  }
+                                  className={`mt-0.5 w-5 h-5 rounded-full border inline-flex items-center justify-center shrink-0 ${
+                                    item.included
+                                      ? 'bg-[var(--forest-deep)] border-[var(--forest-deep)] text-white'
+                                      : 'bg-[var(--bg-surface)] border-[var(--border-hairline)]'
+                                  }`}
+                                  aria-label={tr('Chọn món này', 'Toggle item')}
+                                >
+                                  {item.included && <Check size={12} />}
+                                </button>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <div
+                                  className={`pb-sm font-semibold text-[var(--ink-primary)] truncate ${
+                                    isItemized && !item.included ? 'line-through' : ''
+                                  }`}
+                                >
+                                  {item.name}
+                                </div>
+                                {item.originalName && item.originalName !== item.name && (
+                                  <div className="text-xs text-[var(--ink-muted)] truncate">{item.originalName}</div>
+                                )}
+                              </div>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <div
+                                className={`tnum pb-sm font-bold ${
+                                  isItemized && item.included && item.sharedBy > 1
+                                    ? 'text-[var(--forest-deep)]'
+                                    : 'text-[var(--ink-primary)]'
+                                }`}
+                              >
+                                {formatMoney(
+                                  isItemized && item.included && item.sharedBy > 1 ? myShare : lineTotal,
+                                  result.currencyCode
+                                )}
+                              </div>
+                              {isItemized && item.included && item.sharedBy > 1 && (
+                                <div className="text-[11px] tnum text-[var(--ink-muted)]">
+                                  / {formatMoney(lineTotal, result.currencyCode)}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={item.quantity <= 1}
+                                onClick={() =>
+                                  setEditableItems((prev) =>
+                                    prev.map((it) =>
+                                      it.id === item.id ? { ...it, quantity: clampQuantity(it.quantity - 1) } : it
+                                    )
+                                  )
+                                }
+                                className="w-6 h-6 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] inline-flex items-center justify-center text-[var(--forest-deep)] disabled:opacity-35"
+                                aria-label={tr('Giảm số lượng', 'Decrease quantity')}
+                              >
+                                <Minus size={12} />
+                              </button>
+                              <span className="min-w-7 text-center text-xs font-bold tnum text-[var(--ink-primary)]">
+                                ×{item.quantity}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={item.quantity >= 99}
+                                onClick={() =>
+                                  setEditableItems((prev) =>
+                                    prev.map((it) =>
+                                      it.id === item.id ? { ...it, quantity: clampQuantity(it.quantity + 1) } : it
+                                    )
+                                  )
+                                }
+                                className="w-6 h-6 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] inline-flex items-center justify-center text-[var(--forest-deep)] disabled:opacity-35"
+                                aria-label={tr('Tăng số lượng', 'Increase quantity')}
+                              >
+                                <Plus size={12} />
+                              </button>
+                              {item.quantity > 1 && (
+                                <span className="text-[11px] text-[var(--ink-muted)] tnum">
+                                  @ {formatMoney(item.unitPriceMinor, result.currencyCode)}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="inline-flex items-center gap-2">
+                              {isItemized && item.included && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditableItems((prev) =>
+                                      prev.map((it) =>
+                                        it.id === item.id
+                                          ? { ...it, sharedBy: it.sharedBy >= maxCycle ? 1 : it.sharedBy + 1 }
+                                          : it
+                                      )
+                                    )
+                                  }
+                                  className={`px-2 py-0.5 rounded-lg border text-xs font-bold transition-colors ${
+                                    item.sharedBy > 1
+                                      ? 'bg-[var(--accent-soft)] border-[var(--forest-deep)] text-[var(--forest-deep)]'
+                                      : 'bg-[var(--bg-surface)] border-[var(--border-hairline)] text-[var(--ink-muted)]'
+                                  }`}
+                                >
+                                  {item.sharedBy === 1
+                                    ? tr('Của tôi (÷1)', 'Mine (÷1)')
+                                    : tr(`Chia ${item.sharedBy}`, `÷${item.sharedBy}`)}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditableItems((prev) => prev.filter((it) => it.id !== item.id))
+                                }
+                                className="p-1 text-[var(--ink-muted)] hover:text-red-700"
+                                aria-label={tr('Xóa món', 'Remove item')}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -682,11 +1079,11 @@ export function ReceiptScanModal({
           </button>
           <button
             type="button"
-            disabled={!editedMinor || editedMinor <= 0 || isScanning}
+            disabled={!summary || summary.finalSaveAmountMinor <= 0 || isScanning}
             onClick={handleSave}
             className="pb-interactive flex-1 py-3 rounded-xl bg-[var(--forest-deep)] text-white pb-body font-semibold hover:bg-[var(--forest-mid)] disabled:opacity-45"
           >
-            {tr('Lưu giao dịch hóa đơn', 'Save receipt transaction')}
+            {saveCtaLabel}
           </button>
         </div>
       </div>

@@ -136,14 +136,9 @@ export function NoteImportModal({
       <div className="pb-enter w-full sm:max-w-2xl max-h-[92dvh] flex flex-col bg-[var(--bg-surface)] rounded-t-3xl sm:rounded-2xl overflow-hidden border border-[var(--border-hairline)]">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-hairline)]">
-          <div>
-            <h2 id="note-import-title" className="pb-heading text-[var(--ink-primary)]">
-              {tr('Nhập từ ghi chú', 'Import from notes')}
-            </h2>
-            <p className="pb-sm text-[var(--ink-muted)]">
-              {tr('Mở file .txt/.md hoặc dán trực tiếp từ Apple Notes, Keep', 'Open a .txt/.md file or paste from Apple Notes')}
-            </p>
-          </div>
+          <h2 id="note-import-title" className="pb-heading text-[var(--ink-primary)]">
+            {tr('Nhập từ ghi chú', 'Import from notes')}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -206,8 +201,8 @@ export function NoteImportModal({
             onChange={(e) => setRawText(e.target.value)}
             rows={5}
             placeholder={tr(
-              '29/10/2026\nTiền điện thoại: 12.99€\nTiền đi chợ: 13eu + 4.9eu\nĐi chợ tuần 4: 18.9( Hùng nợ 18.9)',
-              '29/10/2026\nPhone bill: 12.99€\nGroceries: 13eu + 4.9eu\nCoffee 35k'
+              'Dán danh sách chi tiêu vào đây...',
+              'Paste your expense notes here...'
             )}
             className="w-full p-3.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] pb-body text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]/70 focus:outline-none focus:border-[var(--accent)] resize-y"
           />
