@@ -40,6 +40,20 @@ object WalletReconciliationCalculator {
             adjustmentAmount = abs(delta)
         )
     }
+
+    /**
+     * Computes the new opening/initial balance required so that the wallet's current balance
+     * becomes [targetCurrentBalance] directly without re-subtracting past transactions or
+     * creating a synthetic adjustment transaction.
+     */
+    fun adjustedInitialBalance(
+        currentInitialBalance: Long,
+        currentBalance: Long,
+        targetCurrentBalance: Long
+    ): Long {
+        val delta = targetCurrentBalance - currentBalance
+        return currentInitialBalance + delta
+    }
 }
 
 enum class BudgetPacingState {

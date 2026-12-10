@@ -173,6 +173,10 @@
   - Thêm hóa đơn mẫu tiếng Ý **`Esselunga (Ý · EUR)`** ngay trong `ReceiptScannerSheet` cùng 2 unit test mới (`ReceiptOcrParserTest`).
 - **Dịch tên món 100% Offline trên máy (`services/ReceiptTranslationHelper.kt`):**
   - Tích hợp **Google ML Kit Language ID (`17.0.6`) + ML Kit Translate (`17.0.3`)** với nút bấm 1 chạm **`Dịch tên món`** trên thẻ xem trước hóa đơn (tải gói ngôn ngữ ~30 MB đúng 1 lần đầu, sau đó dịch 100% offline, giữ nguyên tên gốc mờ bên dưới để đối chiếu).
+- **Chỉnh sửa số lượng món & Chia bill nhóm đa chế độ (`ReceiptSplitCalculator.kt` + `ReceiptScannerSheet.kt`):**
+  - Cho phép chỉnh số lượng từng món (`− / +`), tự tách tiền tố `2×`, xóa món nhận diện nhầm, và thêm món bị quét thiếu ngay trên thẻ xem trước.
+  - Hỗ trợ cả **Chia đều (`÷ N` người)** lẫn **Chia từng món** (bỏ tích món người khác, chia riêng từng món `÷1/÷2/÷3...`, chia tỷ lệ thuế/phí phụ).
+  - Mặc định ghi **Phần của tôi** vào ví + nút gạt sang **Tôi trả hộ cả bill** kèm tự sinh ghi chú minh bạch số tiền nhóm nợ chảy thẳng vào `TransactionEditorSheet`.
 
 ---
 

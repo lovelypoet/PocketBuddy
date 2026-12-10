@@ -50,6 +50,26 @@ class FinanceCalculatorsTest {
     }
 
     @Test
+    fun `adjustedInitialBalance updates current balance directly without re-subtracting past expenses`() {
+        // Wallet started at 0 EUR, has -500.00 EUR in past expenses -> currentBalance = -500.00 EUR (-50_000)
+        val pastNetTransactions = -50_000L
+        val oldInitial = 0L
+        val oldCurrent = oldInitial + pastNetTransactions
+
+        // User recounts wallet and sets current actual balance to 200.00 EUR (20_000)
+        val newInitial = WalletReconciliationCalculator.adjustedInitialBalance(
+            currentInitialBalance = oldInitial,
+            currentBalance = oldCurrent,
+            targetCurrentBalance = 20_000L
+        )
+        assertEquals(70_000L, newInitial)
+        // New current balance is EXACTLY 200.00 EUR (NOT -300.00 EUR)
+        assertEquals(20_000L, newInitial + pastNetTransactions)
+        // Subsequent new expense of -15.00 EUR subtracts cleanly from 200.00 -> 185.00 EUR
+        assertEquals(18_500L, newInitial + pastNetTransactions - 1_500L)
+    }
+
+    @Test
     fun `budget pacing identifies ON_TRACK and safe daily allowance mid-month`() {
         val today = LocalDate.of(2026, 12, 11) // 11/31 days elapsed (~35.5%), 21 days remaining incl today
         val summary = BudgetPacingCalculator.compute(

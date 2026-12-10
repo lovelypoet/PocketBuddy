@@ -146,7 +146,7 @@ fun HomeScreen(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
             putExtra(
                 RecognizerIntent.EXTRA_PROMPT,
-                lang.tr("Nói giao dịch (VD: Phở bò 55 nghìn)...", "Speak expense (e.g. Coffee 4.50 euros)...")
+                lang.tr("Nói giao dịch...", "Speak transaction...")
             )
         }
         try {
@@ -399,8 +399,8 @@ fun HomeScreen(
                     placeholder = {
                         Text(
                             text = tr(
-                                "Phở 55k, cà phê 4.5€",
-                                "Coffee 4.50€, lunch 12$"
+                                "Nhập nhanh giao dịch...",
+                                "Quick add transaction..."
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -588,27 +588,12 @@ fun HomeScreen(
 
         if (todayTransactions.isEmpty()) {
             item(key = "home_today_empty") {
-                val goalHint = when {
-                    "SAVE_MORE" in financialGoals -> tr(
-                        "Khởi đầu mới thật nhẹ nhàng! Từng bước nhỏ hôm nay tạo nên tương lai lớn.",
-                        "Fresh day ahead! Small mindful steps today add up to big savings."
-                    )
-                    "MANAGE_BUDGET" in financialGoals -> tr(
-                        "Hôm nay ví vẫn nguyên vẹn! Gõ nhanh ở thanh trên hoặc bấm + khi phát sinh chi tiêu.",
-                        "Zero spending so far today! Use quick add above or tap + whenever you spend."
-                    )
-                    "MULTI_WALLET" in financialGoals -> tr(
-                        "Gõ nhanh có cả VND lẫn EUR (VD: \"cafe 4.5€\") hoặc bấm + để ghi giao dịch đầu tiên.",
-                        "Quick add supports VND, EUR & USD (e.g. \"coffee 4.5€\"), or tap + to log."
-                    )
-                    else -> tr(
-                        "Một ngày mới sẵn sàng! Gõ nhanh ở thanh trên hoặc bấm nút + để ghi khoản đầu tiên.",
-                        "Ready for a fresh day! Type above for quick add or tap + to log your first entry."
-                    )
-                }
                 PocketFrogEmptyStateCard(
                     title = tr("Hôm nay chưa có giao dịch nào", "No transactions today yet"),
-                    subtitle = goalHint,
+                    subtitle = tr(
+                        "Nhập nhanh ở trên hoặc bấm + để thêm giao dịch.",
+                        "Use quick add above or tap + to add a transaction."
+                    ),
                     mood = FrogMood.DETECTIVE
                 )
             }
