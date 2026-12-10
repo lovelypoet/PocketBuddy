@@ -226,7 +226,7 @@ fun TransactionEditorSheet(
         mutableStateOf(initialTx?.merchantName ?: prefillReceipt?.merchantName.orEmpty())
     }
     var note by remember {
-        mutableStateOf(initialTx?.note ?: prefillQuickAdd?.note.orEmpty())
+        mutableStateOf(initialTx?.note ?: prefillQuickAdd?.note ?: prefillReceipt?.suggestedNote.orEmpty())
     }
     var showCategoryGrid by remember { mutableStateOf(prefillReceipt == null) }
     var lastRemovedItem by remember { mutableStateOf<Pair<Int, DraftReceiptItem>?>(null) }

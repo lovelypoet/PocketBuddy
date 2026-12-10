@@ -49,7 +49,8 @@ data class ReceiptParseResult(
     val suggestedAccount: AccountEntity?,
     val rawLineCount: Int,
     val totalMethod: TotalDetectionMethod = TotalDetectionMethod.NONE,
-    val detectedLanguage: String? = null
+    val detectedLanguage: String? = null,
+    val suggestedNote: String? = null
 ) {
     val hasExtractedData: Boolean
         get() = (totalAmountMinor != null && totalAmountMinor > 0L) || items.isNotEmpty() || !merchantName.isNullOrBlank()
