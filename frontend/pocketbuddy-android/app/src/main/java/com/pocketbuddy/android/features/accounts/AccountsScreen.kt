@@ -47,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -81,6 +82,7 @@ import com.pocketbuddy.android.domain.CurrencyConverter
 import com.pocketbuddy.android.domain.LocalizedNames
 import com.pocketbuddy.android.domain.ReconcileStrategy
 import com.pocketbuddy.android.domain.SupportedCurrencies
+import com.pocketbuddy.android.domain.WalletReconciliationCalculator
 import com.pocketbuddy.android.domain.model.AccountEntity
 import com.pocketbuddy.android.domain.model.AccountType
 import com.pocketbuddy.android.domain.model.AccountWithBalance
@@ -112,7 +114,7 @@ fun AccountsScreen(
     ) -> Unit = { _, _, _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
-    var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
+    var editingAccount by remember { mutableStateOf<AccountWithBalance?>(null) }
     var showCreateSheet by remember { mutableStateOf(false) }
     var reconcileAccountId by remember { mutableStateOf<Long?>(null) }
     var showReconcileSheet by remember { mutableStateOf(false) }
@@ -284,7 +286,7 @@ fun AccountsScreen(
                 CurrencyConverter.convert(item.currentBalance, acc.currencyCode, baseCurrency, exchangeRatesToVnd)
             } else 0L
 
-            PocketCard(onClick = { editingAccount = acc }) {
+            PocketCard(onClick = { editingAccount = item }) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -354,7 +356,8 @@ fun AccountsScreen(
     }
 
     if (showCreateSheet || editingAccount != null) {
-        val current = editingAccount
+        val currentItem = editingAccount
+        val current = currentItem?.account
         val defaultNewType = remember(accountsWithBalances) {
             if (accountsWithBalances.any { it.account.type == AccountType.CASH }) {
                 AccountType.BANK
@@ -370,10 +373,15 @@ fun AccountsScreen(
         }
         var type by remember(current) { mutableStateOf(current?.type ?: defaultNewType) }
         var currencyCode by remember(current) { mutableStateOf(current?.currencyCode ?: baseCurrency) }
-        var initialBalanceText by remember(current) {
+        var balanceText by remember(currentItem) {
             mutableStateOf(
-                current?.let { CurrencyConverter.formatMinorToEditableMajor(it.initialBalance, it.currencyCode) }.orEmpty()
+                currentItem?.let {
+                    CurrencyConverter.formatMinorToEditableMajor(it.currentBalance, it.account.currencyCode)
+                }.orEmpty()
             )
+        }
+        var editBalanceStrategy by remember(currentItem) {
+            mutableStateOf(ReconcileStrategy.INITIAL_BALANCE_ONLY)
         }
         var linkedPackage by remember(current) { mutableStateOf(current?.linkedPackageName) }
         var parserEnabled by remember(current) { mutableStateOf(current?.linkedPackageName != null) }
@@ -394,10 +402,23 @@ fun AccountsScreen(
             AccountType.CREDIT_CARD -> tr("VD: Thẻ tín dụng...", "e.g., Credit card...")
         }
 
-        val balanceHelperText = when (type) {
-            AccountType.CREDIT_CARD -> tr(
+        val parsedTargetBalanceMinor = remember(balanceText, currencyCode) {
+            CurrencyConverter.parseMajorInputToMinor(balanceText, currencyCode) ?: 0L
+        }
+        val editingBalanceDelta = if (currentItem != null) {
+            parsedTargetBalanceMinor - currentItem.currentBalance
+        } else {
+            0L
+        }
+
+        val balanceHelperText = when {
+            type == AccountType.CREDIT_CARD -> tr(
                 "Nhập số âm nếu thẻ đang có dư nợ (VD: -2.000.000)",
                 "Use a negative value if the card carries a balance (e.g., -250)"
+            )
+            currentItem != null -> tr(
+                "Nhập đúng số tiền bạn vừa đếm được — ví sẽ cập nhật thẳng mà không trừ lại các khoản chi cũ.",
+                "Enter your actual counted balance — updates directly without re-subtracting past expenses."
             )
             else -> null
         }
@@ -446,7 +467,7 @@ fun AccountsScreen(
                             text = if (current == null) {
                                 tr("Quản lý tài chính theo cách của bạn.", "Track balances across currencies your way.")
                             } else {
-                                tr("Cập nhật tên, loại ví hoặc số dư ban đầu.", "Update name, wallet type, or starting balance.")
+                                tr("Cập nhật tên, loại ví hoặc số dư hiện tại.", "Update name, wallet type, or current balance.")
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -594,15 +615,19 @@ fun AccountsScreen(
                         )
                     }
 
-                    // 4. Initial Balance (Large Font + Currency Pill + clear empty=0 hint)
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // 4. Current / Opening Balance (Large Font + Direct Balance Alignment)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = tr("Số dư ban đầu", "Initial balance"),
+                                text = if (currentItem != null) {
+                                    tr("Số dư hiện tại", "Current balance")
+                                } else {
+                                    tr("Số dư ban đầu", "Initial balance")
+                                },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -613,12 +638,103 @@ fun AccountsScreen(
                             )
                         }
                         LargeBalanceInputField(
-                            value = initialBalanceText,
-                            onValueChange = { initialBalanceText = it },
+                            value = balanceText,
+                            onValueChange = { balanceText = it },
                             currencyCode = currencyCode,
                             placeholder = if (currInfo.decimalDigits > 0) "0,00" else "0",
                             helperText = balanceHelperText
                         )
+
+                        AnimatedVisibility(visible = currentItem != null && editingBalanceDelta != 0L) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = tr("Cập nhật số dư hiện tại", "Updating current balance"),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = CurrencyConverter.formatMoney(
+                                                amountMinor = editingBalanceDelta,
+                                                currencyCode = currencyCode,
+                                                showSign = true
+                                            ),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { editBalanceStrategy = ReconcileStrategy.INITIAL_BALANCE_ONLY }
+                                            .padding(vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(
+                                            selected = editBalanceStrategy == ReconcileStrategy.INITIAL_BALANCE_ONLY,
+                                            onClick = null
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = tr("Chốt thẳng mốc số dư (Khuyên dùng)", "Update balance directly (Recommended)"),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = tr(
+                                                    "Không tạo giao dịch giả, giữ nguyên báo cáo Thu/Chi.",
+                                                    "No fake transaction, keeps reports clean."
+                                                ),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { editBalanceStrategy = ReconcileStrategy.ADJUSTMENT_TRANSACTION }
+                                            .padding(vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(
+                                            selected = editBalanceStrategy == ReconcileStrategy.ADJUSTMENT_TRANSACTION,
+                                            onClick = null
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = tr(
+                                                "Ghi nhận chênh lệch vào Thu/Chi tháng này",
+                                                "Record difference in this month's Income/Expense"
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     // 5. Progressive Disclosure: Switch-gated compact bank/e-wallet selector (hidden for CASH)
@@ -775,20 +891,50 @@ fun AccountsScreen(
                 ) {
                     Button(
                         onClick = {
-                            val balanceMinor = CurrencyConverter.parseMajorInputToMinor(
-                                initialBalanceText,
-                                currencyCode
-                            ) ?: 0L
                             val finalLinkedPkg = if (type == AccountType.CASH || !parserEnabled) null else linkedPackage
-                            onSaveAccount(
-                                current?.id ?: 0L,
-                                name,
-                                type,
-                                currencyCode,
-                                balanceMinor,
-                                colorHex,
-                                finalLinkedPkg
-                            )
+                            if (currentItem == null || current == null) {
+                                onSaveAccount(
+                                    0L,
+                                    name,
+                                    type,
+                                    currencyCode,
+                                    parsedTargetBalanceMinor,
+                                    colorHex,
+                                    finalLinkedPkg
+                                )
+                            } else {
+                                val delta = parsedTargetBalanceMinor - currentItem.currentBalance
+                                val resolvedInitialBalance = if (
+                                    delta != 0L && editBalanceStrategy == ReconcileStrategy.INITIAL_BALANCE_ONLY
+                                ) {
+                                    WalletReconciliationCalculator.adjustedInitialBalance(
+                                        currentInitialBalance = current.initialBalance,
+                                        currentBalance = currentItem.currentBalance,
+                                        targetCurrentBalance = parsedTargetBalanceMinor
+                                    )
+                                } else {
+                                    current.initialBalance
+                                }
+                                onSaveAccount(
+                                    current.id,
+                                    name,
+                                    type,
+                                    currencyCode,
+                                    resolvedInitialBalance,
+                                    colorHex,
+                                    finalLinkedPkg
+                                )
+                                if (delta != 0L && editBalanceStrategy == ReconcileStrategy.ADJUSTMENT_TRANSACTION) {
+                                    onReconcileAccount(
+                                        current.id,
+                                        LocalizedNames.walletName(name.trim().ifBlank { current.name }, lang),
+                                        currencyCode,
+                                        parsedTargetBalanceMinor,
+                                        ReconcileStrategy.ADJUSTMENT_TRANSACTION,
+                                        lang.tr("Đối soát số dư ví", "Balance reconciliation")
+                                    )
+                                }
+                            }
                             showCreateSheet = false
                             editingAccount = null
                         },

@@ -98,7 +98,7 @@ fun ReconcileWalletSheet(
     val currInfo = SupportedCurrencies.of(currencyCode)
 
     var actualBalanceText by remember(selectedAccountId) { mutableStateOf("") }
-    var strategy by remember { mutableStateOf(ReconcileStrategy.ADJUSTMENT_TRANSACTION) }
+    var strategy by remember { mutableStateOf(ReconcileStrategy.INITIAL_BALANCE_ONLY) }
     var note by remember { mutableStateOf("") }
 
     val parsedTargetMinor = remember(actualBalanceText, currencyCode) {
@@ -329,6 +329,15 @@ fun ReconcileWalletSheet(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     ReconcileStrategyOption(
+                        title = tr("Cập nhật thẳng số dư hiện tại (Khuyên dùng)", "Update current balance directly (Recommended)"),
+                        subtitle = tr(
+                            "Đặt ví về đúng số tiền vừa đếm, không tạo giao dịch giả và không làm lệch báo cáo Thu/Chi.",
+                            "Sets your exact counted balance right away without adding fake income or expense entries."
+                        ),
+                        selected = strategy == ReconcileStrategy.INITIAL_BALANCE_ONLY,
+                        onClick = { strategy = ReconcileStrategy.INITIAL_BALANCE_ONLY }
+                    )
+                    ReconcileStrategyOption(
                         title = tr("Tạo giao dịch điều chỉnh", "Record an adjustment"),
                         subtitle = tr(
                             "Ghi 1 khoản Thu/Chi điều chỉnh hôm nay vào mục Chi tiêu khác / Thu nhập khác (có tính vào báo cáo Thu/Chi).",
@@ -336,15 +345,6 @@ fun ReconcileWalletSheet(
                         ),
                         selected = strategy == ReconcileStrategy.ADJUSTMENT_TRANSACTION,
                         onClick = { strategy = ReconcileStrategy.ADJUSTMENT_TRANSACTION }
-                    )
-                    ReconcileStrategyOption(
-                        title = tr("Cập nhật số dư ban đầu", "Change starting balance"),
-                        subtitle = tr(
-                            "Sửa số dư ban đầu của ví (không tính vào Thu/Chi tháng này, nhưng làm thay đổi số dư lịch sử).",
-                            "Updates this wallet's starting balance without adding income or expenses to reports."
-                        ),
-                        selected = strategy == ReconcileStrategy.INITIAL_BALANCE_ONLY,
-                        onClick = { strategy = ReconcileStrategy.INITIAL_BALANCE_ONLY }
                     )
                 }
 
