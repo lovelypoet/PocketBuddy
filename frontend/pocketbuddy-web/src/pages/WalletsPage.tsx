@@ -283,7 +283,7 @@ export function WalletsPage() {
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder={tr('VD: BNP Paribas, MoMo, Tiền mặt...', 'e.g. BNP Paribas, Revolut, Cash...')}
+                  placeholder={tr('Tên ví', 'Wallet name')}
                   required
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] pb-body text-[var(--ink-primary)]"
                 />
@@ -338,18 +338,10 @@ export function WalletsPage() {
                   placeholder="0"
                   className="tnum w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] pb-body font-bold text-[var(--ink-primary)]"
                 />
-                {editModal.editing && (
-                  <p className="mt-1.5 text-xs text-[var(--ink-muted)]">
-                    {tr(
-                      'Nhập đúng số tiền thực tế bạn vừa đếm được — app sẽ cập nhật thẳng số dư này mà không trừ lại các khoản chi cũ.',
-                      'Enter your actual counted balance — the wallet will update directly without re-subtracting past expenses.'
-                    )}
-                  </p>
-                )}
               </div>
 
               {editModal.editing && editingDelta !== 0 && (
-                <div className="p-3.5 rounded-xl bg-[var(--accent-soft)]/55 border border-[var(--forest-deep)]/20 space-y-2.5">
+                <div className="p-3.5 rounded-xl bg-[var(--accent-soft)]/55 border border-[var(--forest-deep)]/20 space-y-2">
                   <div className="flex items-center justify-between text-xs font-bold text-[var(--forest-deep)]">
                     <span>{tr('Cập nhật số dư hiện tại', 'Updating current balance')}</span>
                     <span className="tnum">
@@ -358,33 +350,25 @@ export function WalletsPage() {
                     </span>
                   </div>
                   <div className="space-y-1.5">
-                    <label className="flex items-start gap-2 text-xs text-[var(--ink-primary)] cursor-pointer">
+                    <label className="flex items-center gap-2 text-xs font-semibold text-[var(--ink-primary)] cursor-pointer">
                       <input
                         type="radio"
                         name="editBalanceStrategy"
                         checked={editBalanceStrategy === 'INITIAL_BALANCE'}
                         onChange={() => setEditBalanceStrategy('INITIAL_BALANCE')}
-                        className="mt-0.5 accent-[var(--forest-deep)]"
+                        className="accent-[var(--forest-deep)]"
                       />
-                      <span>
-                        <strong className="text-[var(--forest-deep)]">
-                          {tr('Chốt thẳng mốc số dư (Khuyên dùng)', 'Update balance directly (Recommended)')}
-                        </strong>
-                        {' — '}
-                        {tr('không tạo giao dịch giả, giữ nguyên báo cáo Thu/Chi.', 'no fake transaction, keeps reports clean.')}
-                      </span>
+                      <span>{tr('Chốt thẳng số dư', 'Update balance directly')}</span>
                     </label>
-                    <label className="flex items-start gap-2 text-xs text-[var(--ink-primary)] cursor-pointer">
+                    <label className="flex items-center gap-2 text-xs text-[var(--ink-primary)] cursor-pointer">
                       <input
                         type="radio"
                         name="editBalanceStrategy"
                         checked={editBalanceStrategy === 'ADJUSTMENT'}
                         onChange={() => setEditBalanceStrategy('ADJUSTMENT')}
-                        className="mt-0.5 accent-[var(--forest-deep)]"
+                        className="accent-[var(--forest-deep)]"
                       />
-                      <span>
-                        {tr('Ghi nhận phần chênh lệch vào Thu/Chi tháng này', 'Record the difference in this month’s Income/Expense')}
-                      </span>
+                      <span>{tr('Ghi nhận chênh lệch vào Thu/Chi', 'Record difference in Income/Expense')}</span>
                     </label>
                   </div>
                 </div>
@@ -478,43 +462,25 @@ export function WalletsPage() {
               </div>
 
               <div className="space-y-2">
-                <label className="flex items-start gap-2.5 pb-sm text-[var(--ink-primary)] cursor-pointer">
+                <label className="flex items-center gap-2.5 pb-sm font-semibold text-[var(--ink-primary)] cursor-pointer">
                   <input
                     type="radio"
                     name="reconcileMode"
                     checked={reconcileMode === 'INITIAL_BALANCE'}
                     onChange={() => setReconcileMode('INITIAL_BALANCE')}
-                    className="mt-1 accent-[var(--forest-deep)]"
+                    className="accent-[var(--forest-deep)]"
                   />
-                  <span>
-                    <strong className="text-[var(--forest-deep)]">
-                      {tr('Cập nhật thẳng số dư hiện tại (Khuyên dùng)', 'Update current balance directly (Recommended)')}
-                    </strong>
-                    <span className="block text-xs text-[var(--ink-muted)]">
-                      {tr(
-                        'Đặt số dư về đúng con số vừa đếm, không tạo giao dịch giả và không làm lệch báo cáo Thu/Chi.',
-                        'Sets exact balance immediately without adding fake income/expense transactions.'
-                      )}
-                    </span>
-                  </span>
+                  <span>{tr('Cập nhật thẳng số dư hiện tại', 'Update current balance directly')}</span>
                 </label>
-                <label className="flex items-start gap-2.5 pb-sm text-[var(--ink-primary)] cursor-pointer">
+                <label className="flex items-center gap-2.5 pb-sm text-[var(--ink-primary)] cursor-pointer">
                   <input
                     type="radio"
                     name="reconcileMode"
                     checked={reconcileMode === 'ADJUSTMENT'}
                     onChange={() => setReconcileMode('ADJUSTMENT')}
-                    className="mt-1 accent-[var(--forest-deep)]"
+                    className="accent-[var(--forest-deep)]"
                   />
-                  <span>
-                    {tr('Tạo giao dịch điều chỉnh chênh lệch', 'Create an adjustment transaction')}
-                    <span className="block text-xs text-[var(--ink-muted)]">
-                      {tr(
-                        'Tính khoản thừa/thiếu vào báo cáo Thu/Chi tháng này.',
-                        'Includes the surplus/shortfall in this month’s Income/Expense report.'
-                      )}
-                    </span>
-                  </span>
+                  <span>{tr('Tạo giao dịch điều chỉnh chênh lệch', 'Create an adjustment transaction')}</span>
                 </label>
               </div>
 

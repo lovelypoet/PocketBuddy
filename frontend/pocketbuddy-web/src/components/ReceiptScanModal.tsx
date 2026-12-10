@@ -7,7 +7,6 @@ import {
   Loader2,
   Minus,
   Plus,
-  ShieldCheck,
   Trash2,
   TriangleAlert,
   Users,
@@ -20,9 +19,6 @@ import {
 } from '../domain/currency'
 import {
   parseReceiptOcrLines,
-  SAMPLE_CARREFOUR_EUR,
-  SAMPLE_ESSELUNGA_IT,
-  SAMPLE_WINMART_VND,
   translateItemsWithOfflineGlossary,
   type OcrTextLine,
   type ReceiptParseResult,
@@ -182,7 +178,6 @@ export function ReceiptScanModal({
   const [scanStage, setScanStage] = useState('')
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [infoMsg, setInfoMsg] = useState<string | null>(null)
-  const [activeSample, setActiveSample] = useState<string | null>(null)
   const [result, setResult] = useState<ReceiptParseResult | null>(null)
   const [selectedAccountId, setSelectedAccountId] = useState<string>('')
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('')
@@ -235,7 +230,6 @@ export function ReceiptScanModal({
     setInfoMsg(null)
     setResult(null)
     setEditableItems([])
-    setActiveSample(null)
     setIsScanning(true)
     setScanProgress(5)
     setScanStage(tr('Đang xử lý ảnh trên thiết bị...', 'Preparing image on-device...'))
@@ -288,21 +282,6 @@ export function ReceiptScanModal({
     } finally {
       setIsScanning(false)
     }
-  }
-
-  const handleSampleClick = (tag: 'winmart' | 'carrefour' | 'esselunga') => {
-    setErrorMsg(null)
-    setInfoMsg(null)
-    setPreviewUrl(null)
-    setActiveSample(tag)
-    const sampleLines =
-      tag === 'winmart'
-        ? SAMPLE_WINMART_VND
-        : tag === 'carrefour'
-          ? SAMPLE_CARREFOUR_EUR
-          : SAMPLE_ESSELUNGA_IT
-    const parsed = parseReceiptOcrLines(sampleLines, categories, accounts, baseCurrency)
-    applyParsedResult(parsed)
   }
 
   const handleTranslateOfflineGlossary = () => {
@@ -432,7 +411,6 @@ export function ReceiptScanModal({
     setResult(null)
     setEditableItems([])
     setPreviewUrl(null)
-    setActiveSample(null)
     onClose()
   }
 
@@ -469,23 +447,9 @@ export function ReceiptScanModal({
     >
       <div className="pb-enter w-full sm:max-w-xl max-h-[92dvh] flex flex-col bg-[var(--bg-surface)] rounded-t-3xl sm:rounded-2xl overflow-hidden border border-[var(--border-hairline)]">
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-hairline)]">
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 id="receipt-scan-title" className="pb-heading text-[var(--ink-primary)]">
-                {tr('Quét & Chia hóa đơn', 'Scan & Split receipt')}
-              </h2>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--forest-deep)] text-xs font-bold">
-                <ShieldCheck size={12} />
-                {tr('Trên máy · 0đ', 'On-device · Free')}
-              </span>
-            </div>
-            <p className="pb-sm text-[var(--ink-muted)] mt-0.5">
-              {tr(
-                'Đọc bill trên trình duyệt, sửa SL, chia đều hoặc chọn từng món · Ảnh không gửi lên server',
-                'Browser OCR, edit quantities & split bills evenly or by item · 100% private'
-              )}
-            </p>
-          </div>
+          <h2 id="receipt-scan-title" className="pb-heading text-[var(--ink-primary)]">
+            {tr('Quét & Chia hóa đơn', 'Scan & Split receipt')}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -563,36 +527,6 @@ export function ReceiptScanModal({
               <ImagePlus size={18} />
               {tr('Chọn từ ảnh', 'Choose image')}
             </button>
-          </div>
-
-          {/* One-Tap Multilingual Sample Receipts */}
-          <div>
-            <div className="pb-sm text-[var(--ink-muted)] mb-1.5">
-              {tr('Hoặc thử nhanh hóa đơn mẫu (thử sửa SL & chia bill):', 'Or preview a sample receipt (try editing & splitting):')}
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  { id: 'winmart', label: 'WinMart+ (VND)' },
-                  { id: 'carrefour', label: 'Carrefour (FR)' },
-                  { id: 'esselunga', label: 'Esselunga (Ý)' },
-                ] as const
-              ).map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  disabled={isScanning}
-                  onClick={() => handleSampleClick(s.id)}
-                  className={`pb-interactive py-2 px-2 rounded-xl border text-xs font-semibold truncate ${
-                    activeSample === s.id
-                      ? 'bg-[var(--accent-soft)] border-[var(--forest-deep)] text-[var(--forest-deep)]'
-                      : 'bg-[var(--bg-canvas)] border-[var(--border-hairline)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
-                  }`}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
           </div>
 
           {previewUrl && (
@@ -770,33 +704,25 @@ export function ReceiptScanModal({
                       </div>
                     </div>
                   ) : (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <span className="text-xs text-[var(--ink-muted)]">{tr('Đặt nhanh:', 'Quick set:')}</span>
-                        <div className="flex items-center gap-1.5">
-                          {[1, 2, 3].map((div) => (
-                            <button
-                              key={div}
-                              type="button"
-                              onClick={() => {
-                                if (div > 1) setGroupSize(div)
-                                setEditableItems((prev) =>
-                                  prev.map((it) => ({ ...it, included: true, sharedBy: div }))
-                                )
-                              }}
-                              className="px-2.5 py-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--accent-soft)]"
-                            >
-                              {div === 1 ? tr('Tất cả ÷1', 'All ÷1') : tr(`Chia ${div}`, `All ÷${div}`)}
-                            </button>
-                          ))}
-                        </div>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-xs text-[var(--ink-muted)]">{tr('Đặt nhanh:', 'Quick set:')}</span>
+                      <div className="flex items-center gap-1.5">
+                        {[1, 2, 3].map((div) => (
+                          <button
+                            key={div}
+                            type="button"
+                            onClick={() => {
+                              if (div > 1) setGroupSize(div)
+                              setEditableItems((prev) =>
+                                prev.map((it) => ({ ...it, included: true, sharedBy: div }))
+                              )
+                            }}
+                            className="px-2.5 py-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--accent-soft)]"
+                          >
+                            {div === 1 ? tr('Tất cả ÷1', 'All ÷1') : tr(`Chia ${div}`, `All ÷${div}`)}
+                          </button>
+                        ))}
                       </div>
-                      <p className="text-xs text-[var(--ink-muted)]">
-                        {tr(
-                          'Bỏ tích món của người khác hoặc bấm ÷1/÷2/÷3 trên từng món ăn chung bên dưới.',
-                          "Untick others' items or tap ÷1/÷2/÷3 on shared items below."
-                        )}
-                      </p>
                     </div>
                   )}
 

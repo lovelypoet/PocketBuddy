@@ -25,7 +25,7 @@ describe('PocketBuddy Web PWA', () => {
     expect(screen.getByText(/Chi tiêu hôm nay/i)).toBeInTheDocument()
 
     // Type quick-add expense and save
-    const quickInput = screen.getByPlaceholderText(/Phở 55k/i)
+    const quickInput = screen.getByPlaceholderText(/Nhập nhanh giao dịch/i)
     fireEvent.change(quickInput, { target: { value: 'Cà phê 35k' } })
     fireEvent.click(screen.getByRole('button', { name: /Lưu ngay/i }))
 
@@ -39,7 +39,7 @@ describe('PocketBuddy Web PWA', () => {
     fireEvent.click(screen.getByRole('button', { name: /Dùng thử ngoại tuyến/i }))
 
     // Log a 35.000đ expense first (wallet goes from 0đ to -35.000đ)
-    const quickInput = screen.getByPlaceholderText(/Phở 55k/i)
+    const quickInput = screen.getByPlaceholderText(/Nhập nhanh giao dịch/i)
     fireEvent.change(quickInput, { target: { value: 'Cà phê 35k' } })
     fireEvent.click(screen.getByRole('button', { name: /Lưu ngay/i }))
 
